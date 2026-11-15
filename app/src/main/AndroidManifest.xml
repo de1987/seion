@@ -85,6 +85,10 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <!-- The car's media cards tint this monochrome silhouette to represent Seion. -->
+        <meta-data
+            android:name="androidx.car.app.TintableAttributionIcon"
+            android:resource="@drawable/ic_notification" />
 
         <!-- Headset/Bluetooth Play after Seion was closed: resumes the saved queue. -->
         <receiver

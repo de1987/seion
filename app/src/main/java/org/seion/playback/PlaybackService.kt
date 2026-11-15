@@ -108,6 +108,26 @@ object SeionSession {
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
     )
+
+    /**
+     * The library root's answer to a browser: the default content styles for a car — browsable nodes and playable
+     * songs are lists; the Albums and Playlists nodes override their children to a grid ([BrowseTree]'s node items).
+     * App-set integers only; nothing derived from the library ever enters the extras.
+     */
+    fun libraryRootParams(): LibraryParams = LibraryParams.Builder()
+        .setExtras(
+            Bundle().apply {
+                putInt(
+                    MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                    MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
+                )
+                putInt(
+                    MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                    MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
+                )
+            }
+        )
+        .build()
 }
 
 /** Session commands shared by the service and the UI's controller. */
@@ -856,7 +876,9 @@ class PlaybackService : MediaLibraryService() {
                     reevaluateIdle()
                 }
                 val root = if (params?.isRecent == true) browseRecentRoot() else browse.rootItem()
-                return Futures.immediateFuture(LibraryResult.ofItem(root, params))
+                // The browser's params are echoed everywhere else; the root answer carries the session's
+                // default content styles instead (lists; the tree's own nodes ask for grids where covers are).
+                return Futures.immediateFuture(LibraryResult.ofItem(root, SeionSession.libraryRootParams()))
             }
 
             override fun onGetChildren(

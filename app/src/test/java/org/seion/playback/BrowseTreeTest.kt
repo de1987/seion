@@ -1,7 +1,10 @@
 package org.seion.playback
 
 import android.net.Uri
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaConstants
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +22,7 @@ import org.seion.playlists.PlaylistItem
 import org.seion.playlists.PlaylistSummary
 
 /** The browse tree (Android Auto, AVRCP browsing, external search): ids, paging, playlists, search, the play queue. */
+@OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class BrowseTreeTest {
@@ -135,14 +139,25 @@ class BrowseTreeTest {
 
     private fun ids(items: List<MediaItem>?) = items.orEmpty().map { it.mediaId }
 
-    /** Nothing a browser sees names a file: no media id, artwork URI or extra holds a path. */
+    /**
+     * Nothing a browser sees names a file: no media id, artwork URI or extra holds a path. Extras may exist, but only the
+     * app-set content-style integer a car browser reads — never anything derived from the library.
+     */
     private fun assertNoPaths(items: List<MediaItem>) = items.forEach { item ->
         assertFalse(item.mediaId, item.mediaId.contains(music))
         assertFalse(item.mediaId, item.mediaId.startsWith("/"))
         val art = item.mediaMetadata.artworkUri?.toString().orEmpty()
         assertFalse(art, art.contains("storage") || art.contains("seion-art"))
         assertTrue(art, art.isEmpty() || art.startsWith("content://org.seion.browseart/t/"))
-        assertNull(item.mediaMetadata.extras)
+        item.mediaMetadata.extras?.let { extras ->
+            assertEquals(
+                "extras carry only content-style hints",
+                setOf(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE),
+                extras.keySet().toSet()
+            )
+            extras.keySet().forEach { key -> assertTrue("content-style values are integers", extras[key] is Int) }
+            assertFalse(extras.toString(), extras.toString().contains(music))
+        }
         assertNull(item.localConfiguration)
     }
 
@@ -181,6 +196,29 @@ class BrowseTreeTest {
         assertEquals(listOf("albums", "artists", "playlists"), ids(tree.root(childrenLimit = 3)))
         assertEquals(ids(tree.root(4)), ids(runBlocking { tree.children("root", 0, 10, childrenLimit = 4) }))
         assertTrue(tree.root().all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
+    }
+
+    @Test fun `albums and playlists tabs ask the car for grids, the other nodes keep lists`() {
+        val root = tree.root()
+        val extras = root.associateBy({ it.mediaId }, { it.mediaMetadata.extras })
+        assertEquals(
+            MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+            extras["albums"]?.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE)
+        )
+        assertEquals(
+            MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+            extras["playlists"]?.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE)
+        )
+        assertNull("artists have no artwork: plain list", extras["artists"])
+        assertNull(extras["songs"])
+        assertNull(extras["recent"])
+        assertNull("the root item itself carries no hint", tree.rootItem().mediaMetadata.extras)
+        // Sections and search results carry no extras (the default list).
+        val sections = children("songs", page = 0, size = Int.MAX_VALUE)!!
+        assertTrue(sections.all { it.mediaMetadata.extras == null })
+        val found = runBlocking { tree.search("song") }
+        assertTrue(found.all { it.mediaMetadata.extras == null })
+        assertNoPaths(root + sections)
     }
 
     @Test fun `songs are paged in the database, and a page past the end or an absurd page is empty`() {

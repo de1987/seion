@@ -88,7 +88,7 @@ class BrowseProbe : BroadcastReceiver() {
                     }?.let { extras.putInt(MediaConstants.EXTRAS_KEY_ROOT_CHILDREN_LIMIT, it) }
                     val params = LibraryParams.Builder().setRecent(intent.getBooleanExtra("recent", false)).setExtras(extras).build()
                     val root = browser.getLibraryRoot(params).await()
-                    Log.i(TAG, "root result=${root.resultCode} ${root.value?.let(::line)}")
+                    Log.i(TAG, "root result=${root.resultCode} params=${root.params?.extras} ${root.value?.let(::line)}")
                     root.value?.let { r -> log("root children", browser.getChildren(r.mediaId, 0, 100, params).await().value.orEmpty()) }
                 }
                 "children" -> {
@@ -184,7 +184,12 @@ class BrowseProbe : BroadcastReceiver() {
         try {
             connected.await()
             val extras = browser.extras
-            Log.i(TAG, "legacy root=${browser.root} search=${extras?.getBoolean("android.media.browse.SEARCH_SUPPORTED")}")
+            Log.i(
+                TAG,
+                "legacy root=${browser.root} search=${extras?.getBoolean("android.media.browse.SEARCH_SUPPORTED")} " +
+                    "styleB=${extras?.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE)} " +
+                    "styleP=${extras?.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE)}"
+            )
             val parent = id ?: browser.root
             val loaded = CompletableDeferred<List<PlatformBrowser.MediaItem>>()
             browser.subscribe(

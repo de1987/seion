@@ -1,8 +1,12 @@
 package org.seion.playback
 
 import android.net.Uri
+import android.os.Bundle
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaConstants
 import java.net.URLDecoder
 import java.net.URLEncoder
 import org.seion.library.NameCount
@@ -190,6 +194,7 @@ data class BrowsePlay(val items: List<MediaItem>, val start: Int, val positionMs
  * `content://` covers ([artUri]); never from a file path. [play] turns a browse id back into queue items for the
  * session (the same items the app would queue: shuffle and repeat rules stay the session's).
  */
+@OptIn(UnstableApi::class)
 class BrowseTree(private val source: BrowseSource, private val strings: BrowseStrings, private val artUri: (Long) -> Uri) {
     /** Root children, in this order; a car that shows at most N tabs keeps the first N of [ROOT_PRIORITY]. */
     fun root(childrenLimit: Int = Int.MAX_VALUE): List<MediaItem> {
@@ -354,7 +359,23 @@ class BrowseTree(private val source: BrowseSource, private val strings: BrowseSt
                         BrowseIds.Node.Playlists -> MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS
                         else -> MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
                     }
-                ).build()
+                )
+                // Car browsers style a node's children per this hint: albums and playlists (they have covers)
+                // become grids; every other node keeps the default list. An app-set integer only — nothing derived
+                // from the library ever enters the extras.
+                .apply {
+                    if (node == BrowseIds.Node.Albums || node == BrowseIds.Node.Playlists) {
+                        setExtras(
+                            Bundle().apply {
+                                putInt(
+                                    MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                                    MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
+                                )
+                            }
+                        )
+                    }
+                }
+                .build()
         ).build()
 
     private fun albumItem(a: BrowseAlbum): MediaItem = browsable(

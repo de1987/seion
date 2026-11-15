@@ -1,6 +1,9 @@
 package org.seion.playback
 
+import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaConstants
 import androidx.media3.session.SessionCommand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +20,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
+@OptIn(UnstableApi::class)
 class SeionSessionTest {
     @Test fun `the session does not advertise playback speed`() {
         val commands = SeionSession.availablePlayerCommands()
@@ -76,5 +80,27 @@ class SeionSessionTest {
             assertNull(button.sessionCommand)
             assertEquals(Player.COMMAND_STOP, button.playerCommand)
         }
+    }
+
+    @Test fun `the library root answers a browser with list defaults for car content styles`() {
+        val params = SeionSession.libraryRootParams()
+        val extras = params.extras!!
+        assertEquals(
+            setOf(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE
+            ),
+            extras.keySet().toSet()
+        )
+        assertEquals(
+            MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+            extras.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE)
+        )
+        assertEquals(
+            MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+            extras.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE)
+        )
+        assertFalse(params.isRecent)
+        assertFalse(params.isOffline)
     }
 }
