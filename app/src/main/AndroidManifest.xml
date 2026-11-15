@@ -72,6 +72,11 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
+            <!-- Automotive lists a media app that has its own launcher icon only with this marker
+                 (the media center's "media template" check reads it off the browse service). -->
+            <meta-data
+                android:name="androidx.car.app.launchable"
+                android:value="true" />
         </service>
 
         <!-- Covers of browse items by library row id (no file paths); read access is granted to each browser. -->
