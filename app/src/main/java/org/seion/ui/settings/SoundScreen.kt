@@ -182,6 +182,7 @@ fun SoundScreen() {
                 )
             }
             replayGainItems(s.replayGain, s.replayGainAlbum, s.replayGainPreampDb, repo, scope)
+            eqItems(s.eqEnabled, s.eqPreset, s, repo, scope)
             item { SectionLabel(stringResource(R.string.settings_playback)) }
             item {
                 SwitchRow(stringResource(R.string.gapless), stringResource(R.string.gapless_summary), s.gapless, "set_gapless") {
@@ -335,6 +336,74 @@ internal fun signedDb(db: Int): String = when {
     db > 0 -> "+$db"
     db < 0 -> "\u2212${-db}"
     else -> "0"
+}
+
+/**
+ * The Equalizer section: the switch, then while it is on the preset picker (a dialog, tap a preset to apply), the ten
+ * band sliders of the chosen curve (editable only for the two custom slots) and the section's Reset.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.eqItems(
+    on: Boolean,
+    preset: org.seion.playback.dsp.EqPreset,
+    s: org.seion.settings.SeionSettings,
+    repo: org.seion.settings.SettingsRepository,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    item { SectionLabel(stringResource(R.string.eq_section)) }
+    item {
+        SwitchRow(stringResource(R.string.eq_title), stringResource(R.string.eq_summary), on, "eq") {
+            scope.launch { repo.setEqEnabled(it) }
+        }
+    }
+    if (on) {
+        item {
+            var picker by rememberSaveable { mutableStateOf(false) }
+            SettingRow(
+                stringResource(R.string.eq_preset),
+                stringResource(presetLabelRes(preset)),
+                "eq_preset",
+                onClick = { picker = true }
+            )
+            if (picker) {
+                SettingsDialog(
+                    stringResource(R.string.eq_preset),
+                    null,
+                    stringResource(R.string.eq_preset_cancel),
+                    "eq_preset_dialog",
+                    onDismiss = { picker = false }
+                ) {
+                    for (choice in org.seion.playback.dsp.EqPreset.entries) {
+                        DialogOption(
+                            title = stringResource(presetLabelRes(choice)),
+                            subtitle = stringResource(presetSummaryRes(choice)),
+                            selected = choice == preset,
+                            tag = "eq_preset_" + choice.name.lowercase(),
+                            onClick = {
+                                picker = false
+                                scope.launch { repo.setEqPreset(choice) }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            EqPanel(
+                preset = preset,
+                settings = s,
+                onCustomBand = { curve -> scope.launch { repo.setEqCustom(preset, curve) } },
+                modifier = Modifier.animateItem()
+            )
+        }
+        item {
+            SettingRow(
+                stringResource(R.string.eq_reset),
+                stringResource(R.string.eq_reset_summary),
+                "eq_reset",
+                onClick = { scope.launch { repo.resetEq() } }
+            )
+        }
+    }
 }
 
 /** The pre-amp: title and value, and a slider with one stop per dB; the value is saved when the finger lifts. */

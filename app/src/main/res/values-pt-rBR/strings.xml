@@ -361,6 +361,36 @@
     <string name="replaygain_preamp">Pré-amplificação</string>
     <string name="replaygain_preamp_value">%1$s dB</string>
     <string name="replaygain_note">Músicas sem valores ReplayGain tocam sem alteração. Quando uma música é elevada, o limitador a mantém abaixo do ponto de saturação.</string>
+    <!-- Equalizador (tela Som): dez faixas fixas, ±10 dB em passos de 0,5 dB, seis predefinições e duas curvas personalizadas. -->
+    <string name="eq_section">Equalizador</string>
+    <string name="eq_title">Equalizador</string>
+    <string name="eq_summary">Ajusta o tom com dez faixas de frequências, seis predefinições e duas curvas personalizadas</string>
+    <string name="eq_preset">Predefinição</string>
+    <string name="eq_preset_cancel">Cancelar</string>
+    <string name="eq_preset_off">Desativado</string>
+    <string name="eq_preset_off_summary">Nenhum ajuste</string>
+    <string name="eq_preset_airy">Arejado</string>
+    <string name="eq_preset_airy_summary">Realça as oitavas mais altas para dar mais ar</string>
+    <string name="eq_preset_lively">Vivo</string>
+    <string name="eq_preset_lively_summary">Traz os médios e os agudos para a frente</string>
+    <string name="eq_preset_warm">Quente</string>
+    <string name="eq_preset_warm_summary">Adiciona calor e suaviza as oitavas mais altas</string>
+    <string name="eq_preset_soft">Suave</string>
+    <string name="eq_preset_soft_summary">Coloca o som mais ao fundo</string>
+    <string name="eq_preset_voice">Voz</string>
+    <string name="eq_preset_voice_summary">Traz as palavras para a frente</string>
+    <string name="eq_preset_custom1">Personalizada 1</string>
+    <string name="eq_preset_custom2">Personalizada 2</string>
+    <string name="eq_preset_custom_summary">Molde-a com os controles de faixa abaixo</string>
+    <string name="eq_reset">Redefinir</string>
+    <string name="eq_reset_summary">Desativa o equalizador e limpa as duas predefinições personalizadas</string>
+    <string name="eq_band_readout">%1$s · %2$s</string>
+    <string name="eq_db_value">%1$s dB</string>
+    <string name="eq_band_hint_custom">Arraste os controles para moldar esta predefinição</string>
+    <string name="eq_band_hint_fixed">Escolha uma predefinição personalizada para moldar as faixas</string>
+    <string name="eq_band_a11y">Faixa de %1$s</string>
+    <string name="eq_band_increase">Aumentar a faixa</string>
+    <string name="eq_band_decrease">Diminuir a faixa</string>
     <!-- Detalhes e capas escolhidas (tocar e manter pressionado, ⋮ do álbum). Nenhuma fonte é nomeada. -->
     <string name="details">Detalhes</string>
     <string name="details_title_label">Título</string>

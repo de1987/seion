@@ -371,6 +371,56 @@
     <string name="replaygain_preamp">Pre-amp</string>
     <string name="replaygain_preamp_value">%1$s dB</string>
     <string name="replaygain_note">Songs without ReplayGain values play unchanged. When a song is raised, the limiter keeps it below the clipping point.</string>
+    <!-- Equalizer (Sound screen): ten fixed bands, ±10 dB in 0.5 dB steps, six presets and two custom slots. -->
+    <string name="eq_section">Equalizer</string>
+    <string name="eq_title">Equalizer</string>
+    <string name="eq_summary">Shapes the tone with ten frequency bands, six presets and two custom curves</string>
+    <string name="eq_preset">Preset</string>
+    <string name="eq_preset_cancel">Cancel</string>
+    <string name="eq_preset_off">Off</string>
+    <string name="eq_preset_off_summary">No adjustment</string>
+    <string name="eq_preset_airy">Airy</string>
+    <string name="eq_preset_airy_summary">Lifts the upper octaves for more air</string>
+    <string name="eq_preset_lively">Lively</string>
+    <string name="eq_preset_lively_summary">Brings the mids and highs forward</string>
+    <string name="eq_preset_warm">Warm</string>
+    <string name="eq_preset_warm_summary">Adds warmth and eases the top octaves</string>
+    <string name="eq_preset_soft">Soft</string>
+    <string name="eq_preset_soft_summary">Sets the sound further back</string>
+    <string name="eq_preset_voice">Voice</string>
+    <string name="eq_preset_voice_summary">Brings the words forward</string>
+    <string name="eq_preset_custom1">Custom 1</string>
+    <string name="eq_preset_custom2">Custom 2</string>
+    <string name="eq_preset_custom_summary">Shape it with the band sliders below</string>
+    <string name="eq_reset">Reset</string>
+    <string name="eq_reset_summary">Turns the equalizer off and clears both custom presets</string>
+    <string name="eq_band_readout">%1$s · %2$s</string>
+    <string name="eq_db_value">%1$s dB</string>
+    <string name="eq_band_hint_custom">Drag the sliders to shape this preset</string>
+    <string name="eq_band_hint_fixed">Pick a custom preset to shape the bands yourself</string>
+    <string name="eq_band_a11y">Band %1$s</string>
+    <string name="eq_band_increase">Increase band</string>
+    <string name="eq_band_decrease">Decrease band</string>
+    <string name="eq_band_label_0" translatable="false">31</string>
+    <string name="eq_band_label_1" translatable="false">62</string>
+    <string name="eq_band_label_2" translatable="false">125</string>
+    <string name="eq_band_label_3" translatable="false">250</string>
+    <string name="eq_band_label_4" translatable="false">500</string>
+    <string name="eq_band_label_5" translatable="false">1 k</string>
+    <string name="eq_band_label_6" translatable="false">2 k</string>
+    <string name="eq_band_label_7" translatable="false">4 k</string>
+    <string name="eq_band_label_8" translatable="false">8 k</string>
+    <string name="eq_band_label_9" translatable="false">16 k</string>
+    <string name="eq_band_hz_0" translatable="false">31 Hz</string>
+    <string name="eq_band_hz_1" translatable="false">62 Hz</string>
+    <string name="eq_band_hz_2" translatable="false">125 Hz</string>
+    <string name="eq_band_hz_3" translatable="false">250 Hz</string>
+    <string name="eq_band_hz_4" translatable="false">500 Hz</string>
+    <string name="eq_band_hz_5" translatable="false">1 kHz</string>
+    <string name="eq_band_hz_6" translatable="false">2 kHz</string>
+    <string name="eq_band_hz_7" translatable="false">4 kHz</string>
+    <string name="eq_band_hz_8" translatable="false">8 kHz</string>
+    <string name="eq_band_hz_9" translatable="false">16 kHz</string>
     <!-- Details and chosen covers (touch and hold, album ⋮). No source is named: only its kind. -->
     <string name="details">Details</string>
     <string name="details_title_label">Title</string>
