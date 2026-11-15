@@ -106,8 +106,11 @@ android {
     }
     testOptions.unitTests.isIncludeAndroidResources = true
     // Opt-in DSP tools: -Pseion.bench=true runs the full JVM benchmark; -Pseion.render.in=<dir> (and
-    // -Pseion.render.out=<dir>) renders every WAV file in <dir> through each effect setting for blind A/B listening.
-    val dspProps = listOf("seion.bench", "seion.render.in", "seion.render.out").associateWith { providers.gradleProperty(it).orNull }
+    // -Pseion.render.out=<dir>) renders every WAV file in <dir> through each effect setting for blind A/B listening;
+    // -Pseion.eq.render=<dir> writes the equalizer's spectrum-verification renders (see EqSpectrumTool).
+    val dspProps = listOf("seion.bench", "seion.render.in", "seion.render.out", "seion.eq.render").associateWith {
+        providers.gradleProperty(it).orNull
+    }
     testOptions.unitTests.all { test ->
         dspProps.forEach { (k, v) -> if (v != null) test.systemProperty(k, v) }
         test.maxHeapSize = "2g"

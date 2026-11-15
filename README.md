@@ -97,10 +97,13 @@ screen, then Sound). Each has a switch and an information button that explains h
   <img src="media/sound.png" width="260" alt="The Sound screen: the CrystalX+ and Seion RenovaPure cards, each with its logo and switch, both on, followed by ReplayGain and Gapless playback">
 </p>
 
-### Loudness and gapless playback
+### Loudness, equalizer and gapless playback
 
 - **ReplayGain** (off by default) plays songs at the same loudness from the ReplayGain values in their tags, by album
   or by track, with a pre-amp of −6 to +6 dB. A raised song is kept below clipping by the same limiter.
+- **Equalizer** (off by default) shapes the tone with ten bands from 31 Hz to 16 kHz, ±10 dB in 0.5 dB steps, with
+  named presets and two custom curves you shape yourself. Boosted curves are automatically backed off so the limiter
+  is not driven all the time.
 - **Gapless playback** trims encoder padding, so live albums and DJ mixes flow without a break.
 - **Bit-exact when off.** With both effects and ReplayGain off, the engine is a plain delay line: what leaves it is
   exactly what came in.
