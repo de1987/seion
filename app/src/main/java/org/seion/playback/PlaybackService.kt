@@ -60,6 +60,7 @@ import org.seion.BuildConfig
 import org.seion.MainActivity
 import org.seion.R
 import org.seion.SeionApp
+import org.seion.art.ArtRef
 import org.seion.art.SeionBitmapLoader
 import org.seion.playback.dsp.SeionRenderersFactory
 import org.seion.settings.LocaleContext
@@ -218,7 +219,16 @@ object SeionCommands {
 class PlaybackService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaLibrarySession
-    private val bitmapLoader by lazy { SeionBitmapLoader(container.art) { NoCoverArt.bitmap(this, 512) } }
+    private val bitmapLoader by lazy { SeionBitmapLoader(container.art, ::trackRef) { NoCoverArt.bitmap(this, 512) } }
+
+    /**
+     * A session item's `content://` cover back to the reference the panel's resolver loads it with (a browse-art track
+     * URI; the fixed no-cover path has no track and draws the tile). The artwork URI a car reads is not one Seion's own
+     * loader parses, so the hop runs here, over the same index the provider serves from.
+     */
+    private suspend fun trackRef(uri: Uri): ArtRef? = BrowseArtProvider.trackId(uri)?.let { id ->
+        container.db.tracks().byId(id)?.let { t -> ArtRef(t.path, t.folder, t.albumArtist ?: t.artist, t.album) }
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val gapless = AtomicBoolean(true)
     private val container get() = (application as SeionApp).container
@@ -977,7 +987,7 @@ class PlaybackService : MediaLibraryService() {
     // --- Browse tree ---
 
     private val browse by lazy {
-        BrowseTree(LibraryBrowseSource(container, ::queueSnapshot), browseStrings, BrowseArtProvider::uri)
+        BrowseTree(LibraryBrowseSource(container, ::queueSnapshot), browseStrings, BrowseArtProvider::uri, BrowseArtProvider.noCover())
     }
 
     private val browseStrings =

@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 import org.seion.R
-import org.seion.art.ArtUris
+import org.seion.playback.MediaItems
 import org.seion.playback.PlayerUiState
 import org.seion.ui.ambient.Ambient
 import org.seion.ui.components.FadingCover
@@ -83,7 +83,7 @@ fun SharedTransitionScope.MiniPlayerLayer(
     onPrevious: () -> Unit
 ) {
     val meta = state.current?.mediaMetadata
-    val ref = ArtUris.fromUri(meta?.artworkUri)
+    val ref = MediaItems.artRef(state.current)
     val bmp = if (ambient != null && ref != null && ambientIsFor(ambient.key, ref.cacheKey)) ambient.cover else rememberCover(ref, 720.dp)
     // Only a drag that really went up scrubs the expand: a drag down on the bar reports nothing (it would
     // otherwise scrub the transition to 0 and then animate it).

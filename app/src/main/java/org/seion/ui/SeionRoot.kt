@@ -51,8 +51,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.seion.R
 import org.seion.art.ArtState
-import org.seion.art.ArtUris
 import org.seion.art.CoverFramePolicy
+import org.seion.playback.MediaItems
 import org.seion.playlists.toNewEntry
 import org.seion.ui.ambient.Ambient
 import org.seion.ui.ambient.AmbientRepository
@@ -111,7 +111,7 @@ fun SeionRoot(vm: SeionViewModel) {
     val state by c.player.state.collectAsStateWithLifecycle()
     val settings by c.settingsState.collectAsStateWithLifecycle()
     val gen by c.art.generationFlow.collectAsStateWithLifecycle()
-    val ref = ArtUris.fromUri(state.current?.mediaMetadata?.artworkUri)
+    val ref = MediaItems.artRef(state.current)
     val hasTrack = state.current != null
     // The ambient follows the same art state as the cover: the cover's ambient when found, the shared
     // no-cover ambient when there is no art, or while it is still loading after the 150 ms grace.
@@ -133,7 +133,7 @@ fun SeionRoot(vm: SeionViewModel) {
     // Prefetch the next track's ambient so a skip never waits for the blur.
     LaunchedEffect(state.currentIndex, state.queue.size, gen) {
         val pos = state.orderPosition
-        state.queue.getOrNull(pos + 1)?.let { e -> ArtUris.fromUri(e.item.mediaMetadata.artworkUri)?.let { c.ambient.load(it) } }
+        state.queue.getOrNull(pos + 1)?.let { e -> MediaItems.artRef(e.item)?.let { c.ambient.load(it) } }
     }
     LaunchedEffect(Unit) {
         c.player.errors.collect { issue ->

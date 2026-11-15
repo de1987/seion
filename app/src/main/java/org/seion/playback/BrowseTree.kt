@@ -195,7 +195,13 @@ data class BrowsePlay(val items: List<MediaItem>, val start: Int, val positionMs
  * session (the same items the app would queue: shuffle and repeat rules stay the session's).
  */
 @OptIn(UnstableApi::class)
-class BrowseTree(private val source: BrowseSource, private val strings: BrowseStrings, private val artUri: (Long) -> Uri) {
+class BrowseTree(
+    private val source: BrowseSource,
+    private val strings: BrowseStrings,
+    private val artUri: (Long) -> Uri,
+    /** The fixed no-cover cover: items a browser may show that have no library row carry it instead of null art. */
+    private val noCover: Uri
+) {
     /** Root children, in this order; a car that shows at most N tabs keeps the first N of [ROOT_PRIORITY]. */
     fun root(childrenLimit: Int = Int.MAX_VALUE): List<MediaItem> {
         val keep = ROOT_PRIORITY.take(childrenLimit.coerceAtLeast(0)).toSet()
@@ -259,7 +265,7 @@ class BrowseTree(private val source: BrowseSource, private val strings: BrowseSt
                 chunk.first().isSong()
             },
             MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
-            null
+            noCover
         )
     }
 
@@ -391,18 +397,19 @@ class BrowseTree(private val source: BrowseSource, private val strings: BrowseSt
         a.name ?: strings.unknownArtist(),
         strings.songs(a.trackCount),
         MediaMetadata.MEDIA_TYPE_ARTIST,
-        null
+        // Artists have no artwork in the library; the fixed tile keeps a browser from its colourful placeholder.
+        noCover
     )
 
     private suspend fun playlistNodeItem(p: PlaylistSummary): MediaItem {
-        // The cover: the first available song's that the library knows (the mosaic's first tile).
+        // The cover: the first available song's that the library knows (the mosaic's first tile); none -> the tile.
         val first = source.playlistItems(p.id)?.firstOrNull { it.available && it.track != null }?.track
         return browsable(
             BrowseIds.node(BrowseIds.Node.Playlist(p.id)),
             p.name,
             strings.songs(p.trackCount),
             MediaMetadata.MEDIA_TYPE_PLAYLIST,
-            first?.let { artUri(it.id) }
+            first?.let { artUri(it.id) } ?: noCover
         )
     }
 
@@ -431,7 +438,7 @@ class BrowseTree(private val source: BrowseSource, private val strings: BrowseSt
             item.artist,
             item.album,
             item.durationMs,
-            item.track?.let { artUri(it.id) }
+            item.track?.let { artUri(it.id) } ?: noCover
         )
     }
 
@@ -469,7 +476,9 @@ class BrowseTree(private val source: BrowseSource, private val strings: BrowseSt
                 m.artist?.toString(),
                 m.albumTitle?.toString(),
                 m.durationMs ?: 0,
-                ids[item.mediaId]?.let(artUri)
+                // A queue item the index knows shows its cover; a file it doesn't (a path gone from the index) the
+                // fixed tile — never null, which a browser replaces with its own colourful placeholder.
+                ids[item.mediaId]?.let(artUri) ?: noCover
             )
         }
     }

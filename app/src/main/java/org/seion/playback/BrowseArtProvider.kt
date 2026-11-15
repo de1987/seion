@@ -27,17 +27,29 @@ import org.seion.ui.components.NoCoverArt
  * Not exported: the service grants read access for this authority, by prefix, to each browser that connects
  * ([grantTo]). Local art only (the file, the folder image, a cover found online earlier in this process); browsing never
  * starts an online lookup. A song without art gets the "no cover" tile, as on the media panel.
+ *
+ * The fixed path `n/0` ([noCover]) serves the tile itself: items without a library row (an unindexed file, an artist,
+ * a section) carry it as their artwork URI, so a browser always resolves a cover instead of falling back to its own
+ * colourful placeholder. Any `n/…` path serves the same bitmap.
  */
 class BrowseArtProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
-    override fun getType(uri: Uri): String? = if (trackId(uri) != null) MIME else null
+    override fun getType(uri: Uri): String? = if (trackId(uri) != null || isNoCover(uri)) MIME else null
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw SecurityException("read only")
-        val id = trackId(uri) ?: throw FileNotFoundException("no such cover")
         val context = context ?: throw FileNotFoundException("no context")
-        val bitmap = runBlocking { load(context, id) }
+        val bitmap =
+            when (val id = trackId(uri)) {
+                null ->
+                    if (isNoCover(uri)) {
+                        NoCoverArt.bitmap(context, NO_COVER_PX)
+                    } else {
+                        throw FileNotFoundException("no such cover")
+                    }
+                else -> runBlocking { load(context, id) }
+            }
         return openPipeHelper(uri, MIME, null, bitmap) { output, _, _, _, bmp ->
             FileOutputStream(output.fileDescriptor).use { out ->
                 // A browser that closes the stream early is not an error.
@@ -85,12 +97,21 @@ class BrowseArtProvider : ContentProvider() {
         fun uri(trackId: Long): Uri =
             Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("t").appendPath(trackId.toString()).build()
 
+        /** The fixed "no cover" cover: the tile at 512 px, the same bitmap for every item without a library row. */
+        fun noCover(): Uri = Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("n").appendPath("0").build()
+
         /** `t/<id>` -> id. */
         fun trackId(uri: Uri): Long? {
             if (uri.authority != AUTHORITY) return null
             val seg = uri.pathSegments
             return if (seg.size == 2 && seg[0] == "t") seg[1].toLongOrNull() else null
         }
+
+        /** Any `n/…` path: the fixed no-cover tile (never a track: [trackId] is null there). */
+        fun isNoCover(uri: Uri): Boolean = uri.authority == AUTHORITY && uri.pathSegments.firstOrNull() == "n"
+
+        /** A cover this authority serves (a track's or the fixed tile): what a granted browser may read. */
+        fun isBrowseArt(uri: Uri?): Boolean = uri != null && uri.authority == AUTHORITY && (trackId(uri) != null || isNoCover(uri))
 
         /**
          * Lets [packageName] (a browser that just connected: SystemUI, a car, a Bluetooth stack) read every cover of

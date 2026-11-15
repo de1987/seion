@@ -1,5 +1,6 @@
 package org.seion.art
 
+import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -9,7 +10,6 @@ import androidx.core.graphics.scale
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
-import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -441,10 +441,16 @@ object ArtUris {
     }
 }
 
-/** Lets the media notification, lock screen and Bluetooth metadata load `seion-art:` covers. */
+/** Lets the media notification, lock screen and Bluetooth metadata load Seion's covers. */
 @UnstableApi
 class SeionBitmapLoader(
     private val loadArt: suspend (ArtRef, Int) -> Bitmap?,
+    /**
+     * A `content://` cover any browser can read (a session item's artwork URI: a browse-art track URI, or the fixed
+     * no-cover path) -> the reference its track loads with. Null when the URI names no track: the fixed no-cover path
+     * draws the tile, like everywhere in the app.
+     */
+    private val trackRef: suspend (Uri) -> ArtRef? = { null },
     /** A track without art shows the same no-cover tile as the app; null = no artwork. */
     private val noCover: () -> Bitmap? = { null }
 ) : BitmapLoader {
@@ -452,10 +458,11 @@ class SeionBitmapLoader(
      * The session never waits for the network: local art, or a cover that already came online, else the no-cover tile
      * while the online lookup runs; a hit makes the service swap in a re-versioned artwork URI.
      */
-    constructor(art: ArtRepository, noCover: () -> Bitmap?) : this(
+    constructor(art: ArtRepository, trackRef: suspend (Uri) -> ArtRef? = { null }, noCover: () -> Bitmap?) : this(
         { ref, size ->
             art.loadLocal(ref, size) ?: art.loadIfFoundOnline(ref, size) ?: null.also { art.requestOnline(ref, size) }
         },
+        trackRef,
         noCover
     )
 
@@ -470,9 +477,20 @@ class SeionBitmapLoader(
         BitmapFactory.decodeByteArray(data, 0, data.size) ?: throw IllegalArgumentException("undecodable artwork")
     }
 
-    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
-        val ref = ArtUris.fromUri(uri) ?: return Futures.immediateFailedFuture(IllegalArgumentException("unsupported uri"))
-        return scope.future { loadArt(ref, NOTIFICATION_SIZE) ?: noCover() ?: throw IllegalStateException("no artwork") }
+    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> = scope.future {
+        when {
+            uri.scheme == ArtUris.SCHEME -> {
+                val ref =
+                    ArtUris.fromUri(uri) ?: throw IllegalArgumentException("unsupported uri")
+                loadArt(ref, NOTIFICATION_SIZE) ?: noCover() ?: throw IllegalStateException("no artwork")
+            }
+            // A content:// artwork URI is one of Seion's covers: a track's (a version fragment may re-version it) or
+            // the fixed no-cover tile. Anything else stays unsupported.
+            uri.scheme == ContentResolver.SCHEME_CONTENT ->
+                trackRef(uri)?.let { loadArt(it, NOTIFICATION_SIZE) }
+                    ?: noCover() ?: throw IllegalStateException("no artwork")
+            else -> throw IllegalArgumentException("unsupported uri")
+        }
     }
 
     /**
@@ -481,7 +499,9 @@ class SeionBitmapLoader(
      */
     override fun loadBitmapFromMetadata(metadata: MediaMetadata): ListenableFuture<Bitmap>? {
         val uri = metadata.artworkUri
-        if (uri != null && ArtUris.fromUri(uri) != null) return loadBitmap(uri)
+        if (uri != null && (ArtUris.fromUri(uri) != null || uri.scheme == ContentResolver.SCHEME_CONTENT)) {
+            return loadBitmap(uri)
+        }
         return super.loadBitmapFromMetadata(metadata)
     }
 

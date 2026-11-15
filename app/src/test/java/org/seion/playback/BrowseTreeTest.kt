@@ -133,22 +133,31 @@ class BrowseTreeTest {
             override fun songs(count: Int) = "$count songs"
         }
 
-    private val tree = BrowseTree(source, strings) { id -> Uri.parse("content://org.seion.browseart/t/$id") }
+    private val tree =
+        BrowseTree(source, strings, { id ->
+            Uri.parse("content://org.seion.browseart/t/$id")
+        }, Uri.parse("content://org.seion.browseart/n/0"))
 
     private fun children(id: String, page: Int = 0, size: Int = 1_000) = runBlocking { tree.children(id, page, size) }
 
     private fun ids(items: List<MediaItem>?) = items.orEmpty().map { it.mediaId }
 
     /**
-     * Nothing a browser sees names a file: no media id, artwork URI or extra holds a path. Extras may exist, but only the
-     * app-set content-style integer a car browser reads — never anything derived from the library.
+     * Nothing a browser sees names a file: no media id, artwork URI or extra holds a path. A content item's artwork URI
+     * always resolves (a track's cover or the fixed no-cover tile — a browser replaces null with its own colourful
+     * placeholder); only the root's tabs carry no artwork at all (the car draws its own tab chrome).
      */
     private fun assertNoPaths(items: List<MediaItem>) = items.forEach { item ->
         assertFalse(item.mediaId, item.mediaId.contains(music))
         assertFalse(item.mediaId, item.mediaId.startsWith("/"))
         val art = item.mediaMetadata.artworkUri?.toString().orEmpty()
         assertFalse(art, art.contains("storage") || art.contains("seion-art"))
-        assertTrue(art, art.isEmpty() || art.startsWith("content://org.seion.browseart/t/"))
+        assertTrue(
+            art,
+            art.isEmpty() ||
+                art.startsWith("content://org.seion.browseart/t/") ||
+                art.startsWith("content://org.seion.browseart/n/")
+        )
         item.mediaMetadata.extras?.let { extras ->
             assertEquals(
                 "extras carry only content-style hints",
@@ -256,6 +265,9 @@ class BrowseTreeTest {
         assertEquals(ids(untagged.map { MediaItem.Builder().setMediaId("artist/~|${it.id}").build() }), ids(children("artist/~")))
         assertEquals(BrowseIds.Node.Artist("AC/DC | Live"), BrowseIds.parseNode(artists[2].mediaId))
         assertEquals(5, children(artists[0].mediaId)!!.size)
+        // Artists have no artwork in the library: every row carries the fixed no-cover tile, so a car shows it
+        // instead of its own colourful placeholder (null art).
+        assertTrue(artists.all { it.mediaMetadata.artworkUri.toString() == "content://org.seion.browseart/n/0" })
     }
 
     @Test fun `a playlist lists its available songs, by entry id, and plays them from the tapped one`() {
@@ -265,7 +277,11 @@ class BrowseTreeTest {
         assertEquals("content://org.seion.browseart/t/3", node.mediaMetadata.artworkUri.toString())
         val songs = children("playlist/7")!!
         assertEquals(listOf("playlist/7|71", "playlist/7|72", "playlist/7|73"), ids(songs))
-        assertNull("an unindexed file has no cover id", songs[2].mediaMetadata.artworkUri)
+        assertEquals(
+            "an unindexed file carries the fixed no-cover tile",
+            "content://org.seion.browseart/n/0",
+            songs[2].mediaMetadata.artworkUri.toString()
+        )
         assertNoPaths(songs + node)
 
         val play = runBlocking { tree.play("playlist/7|72") }!!
@@ -313,8 +329,21 @@ class BrowseTreeTest {
         queue = BrowseQueue(items, listOf(3, 0, 4, 1, 2), current = 4, positionMs = 61_000)
         val recent = children("recent")!!
         assertEquals(listOf("Song 5", "Song 2", "Song 3"), recent.map { it.mediaMetadata.title.toString() })
+        // Library tracks carry their cover; a queue item the index doesn't know carries the fixed tile — never null.
+        assertEquals("content://org.seion.browseart/t/5", recent[0].mediaMetadata.artworkUri.toString())
         assertNoPaths(recent)
+        assertEquals(
+            "the session's own items are car-readable too",
+            "content://" + BrowseArtProvider.AUTHORITY + "/t/4",
+            items[3].mediaMetadata.artworkUri.toString()
+        )
 
+        // A queue item whose file the index doesn't know (a gone path) gets the tile where null used to be.
+        val gone = MediaItems.fromFile(java.io.File("$music/gone/never-indexed.mp3"))
+        queue = BrowseQueue(listOf(gone), listOf(0), current = 0, positionMs = 0)
+        assertEquals("content://org.seion.browseart/n/0", children("recent")!!.single().mediaMetadata.artworkUri.toString())
+
+        queue = BrowseQueue(items, listOf(3, 0, 4, 1, 2), current = 4, positionMs = 61_000)
         val atCurrent = runBlocking { tree.play(recent[0].mediaId) }!!
         assertTrue(atCurrent.sameQueue)
         assertEquals(4, atCurrent.start)
@@ -353,6 +382,11 @@ class BrowseTreeTest {
         val last = children("songs@2", page = 0, size = Int.MAX_VALUE)!!
         assertEquals(100, last.size)
         assertEquals("songs|700", last.first().mediaId)
+        assertEquals(
+            "sections are nodes without a library row: the fixed no-cover tile",
+            "content://org.seion.browseart/n/0",
+            sections[0].mediaMetadata.artworkUri.toString()
+        )
         assertNoPaths(last + sections)
         assertEquals(listOf("songs|702", "songs|703"), ids(children("songs@2", page = 1, size = 2)))
         assertNull("past the last section", children("songs@3", 0, 10))

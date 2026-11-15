@@ -10,7 +10,7 @@ object ArtworkRefresh {
     /** The same item with `#v=<version>` on its artwork URI when it is the track [hitKey] names, else null. */
     fun refreshed(item: MediaItem, hitKey: String, version: Int): MediaItem? {
         val uri = item.mediaMetadata.artworkUri ?: return null
-        if (ArtUris.fromUri(uri)?.cacheKey != hitKey) return null
+        if (MediaItems.artRef(item)?.cacheKey != hitKey) return null
         val meta = item.mediaMetadata.buildUpon().setArtworkUri(ArtUris.withVersion(uri, version)).build()
         return item.buildUpon().setMediaMetadata(meta).build()
     }
@@ -18,7 +18,7 @@ object ArtworkRefresh {
     /** The same item re-versioned when its cover's [CoverOverrides.key] is in [keys] (a chosen cover set or removed). */
     fun refreshedForChosen(item: MediaItem, keys: Set<String>, version: Int): MediaItem? {
         val uri = item.mediaMetadata.artworkUri ?: return null
-        val key = ArtUris.fromUri(uri)?.let(CoverOverrides::keyOf) ?: return null
+        val key = MediaItems.artRef(item)?.let(CoverOverrides::keyOf) ?: return null
         if (key !in keys) return null
         val meta = item.mediaMetadata.buildUpon().setArtworkUri(ArtUris.withVersion(uri, version)).build()
         return item.buildUpon().setMediaMetadata(meta).build()

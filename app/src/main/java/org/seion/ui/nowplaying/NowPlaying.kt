@@ -96,9 +96,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.seion.R
-import org.seion.art.ArtUris
 import org.seion.art.CoverFramePolicy
 import org.seion.art.FrameChoice
+import org.seion.playback.MediaItems
 import org.seion.playback.PlayerUiState
 import org.seion.settings.BackgroundStyle
 import org.seion.settings.RepeatSetting
@@ -419,7 +419,7 @@ private fun SharedTransitionScope.CoverPager(
     val container = LocalContainer.current
     val reduceMotion = LocalReduceMotion.current
     val currentId = state.current?.mediaId
-    val currentRef = ArtUris.fromUri(state.current?.mediaMetadata?.artworkUri)
+    val currentRef = MediaItems.artRef(state.current)
     // The whole ref: an identified track keeps its key but gets the names its cover is looked up with.
     val artState by remember(currentRef, currentId) {
         container.art.state(currentRef, AmbientRepository.COVER_SIZE)

@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import org.seion.R
-import org.seion.art.ArtUris
+import org.seion.playback.MediaItems
 import org.seion.playback.QueueEntry
 import org.seion.playback.QueueLogic
 import org.seion.playlists.toNewEntry
@@ -255,7 +255,7 @@ private fun QueueRow(
         durationMs = if (editing) 0 else meta.durationMs ?: 0,
         tag = "queue_$pos",
         modifier = modifier,
-        artRef = ArtUris.fromUri(meta.artworkUri),
+        artRef = MediaItems.artRef(e.item),
         isCurrent = e.index == currentIndex,
         isPlaying = isPlaying,
         leading = leading,
