@@ -200,7 +200,12 @@ class BrowseTree(
     private val strings: BrowseStrings,
     private val artUri: (Long) -> Uri,
     /** The fixed no-cover cover: items a browser may show that have no library row carry it instead of null art. */
-    private val noCover: Uri
+    private val noCover: Uri,
+    /**
+     * The fixed session square (the ambient variant): what the play queue's files without a library row carry, the
+     * same square the session items show. Every other no-cover row of the tree keeps [noCover], the glyph tile.
+     */
+    private val sessionNoCover: Uri
 ) {
     /** Root children, in this order; a car that shows at most N tabs keeps the first N of [ROOT_PRIORITY]. */
     fun root(childrenLimit: Int = Int.MAX_VALUE): List<MediaItem> {
@@ -477,8 +482,9 @@ class BrowseTree(
                 m.albumTitle?.toString(),
                 m.durationMs ?: 0,
                 // A queue item the index knows shows its cover; a file it doesn't (a path gone from the index) the
-                // fixed tile — never null, which a browser replaces with its own colourful placeholder.
-                ids[item.mediaId]?.let(artUri) ?: noCover
+                // session's ambient square, the same one the session items carry — never null, which a browser
+                // replaces with its own colourful placeholder.
+                ids[item.mediaId]?.let(artUri) ?: sessionNoCover
             )
         }
     }

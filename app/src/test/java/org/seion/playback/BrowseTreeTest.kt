@@ -134,9 +134,15 @@ class BrowseTreeTest {
         }
 
     private val tree =
-        BrowseTree(source, strings, { id ->
-            Uri.parse("content://org.seion.browseart/t/$id")
-        }, Uri.parse("content://org.seion.browseart/n/0"))
+        BrowseTree(
+            source,
+            strings,
+            { id ->
+                Uri.parse("content://org.seion.browseart/t/$id")
+            },
+            Uri.parse("content://org.seion.browseart/n/0"),
+            Uri.parse("content://org.seion.browseart/n/ambient")
+        )
 
     private fun children(id: String, page: Int = 0, size: Int = 1_000) = runBlocking { tree.children(id, page, size) }
 
@@ -333,15 +339,19 @@ class BrowseTreeTest {
         assertEquals("content://org.seion.browseart/t/5", recent[0].mediaMetadata.artworkUri.toString())
         assertNoPaths(recent)
         assertEquals(
-            "the session's own items are car-readable too",
-            "content://" + BrowseArtProvider.AUTHORITY + "/t/4",
+            "the session's own items are car-readable too (a track without art of its own the ambient square)",
+            "content://" + BrowseArtProvider.AUTHORITY + "/n/ambient",
             items[3].mediaMetadata.artworkUri.toString()
         )
 
-        // A queue item whose file the index doesn't know (a gone path) gets the tile where null used to be.
+        // A queue item whose file the index doesn't know (a gone path) gets the session's ambient square where null
+        // used to be — the play queue mirrors the session, while every other browse row keeps the glyph tile.
         val gone = MediaItems.fromFile(java.io.File("$music/gone/never-indexed.mp3"))
         queue = BrowseQueue(listOf(gone), listOf(0), current = 0, positionMs = 0)
-        assertEquals("content://org.seion.browseart/n/0", children("recent")!!.single().mediaMetadata.artworkUri.toString())
+        assertEquals(
+            "content://org.seion.browseart/n/ambient",
+            children("recent")!!.single().mediaMetadata.artworkUri.toString()
+        )
 
         queue = BrowseQueue(items, listOf(3, 0, 4, 1, 2), current = 4, positionMs = 61_000)
         val atCurrent = runBlocking { tree.play(recent[0].mediaId) }!!

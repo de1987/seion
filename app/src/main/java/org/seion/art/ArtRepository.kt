@@ -451,14 +451,18 @@ class SeionBitmapLoader(
      * draws the tile, like everywhere in the app.
      */
     private val trackRef: suspend (Uri) -> ArtRef? = { null },
-    /** A track without art shows the same no-cover tile as the app; null = no artwork. */
-    private val noCover: () -> Bitmap? = { null }
+    /**
+     * A track without art shows the same no-cover square as the app; null = no artwork. The URI decides which variant:
+     * the session's fixed ambient path draws the ambient square (what the car and the media panel show), everything
+     * else the glyph tile.
+     */
+    private val noCover: (Uri) -> Bitmap? = { null }
 ) : BitmapLoader {
     /**
      * The session never waits for the network: local art, or a cover that already came online, else the no-cover tile
      * while the online lookup runs; a hit makes the service swap in a re-versioned artwork URI.
      */
-    constructor(art: ArtRepository, trackRef: suspend (Uri) -> ArtRef? = { null }, noCover: () -> Bitmap?) : this(
+    constructor(art: ArtRepository, trackRef: suspend (Uri) -> ArtRef? = { null }, noCover: (Uri) -> Bitmap?) : this(
         { ref, size ->
             art.loadLocal(ref, size) ?: art.loadIfFoundOnline(ref, size) ?: null.also { art.requestOnline(ref, size) }
         },
@@ -482,13 +486,14 @@ class SeionBitmapLoader(
             uri.scheme == ArtUris.SCHEME -> {
                 val ref =
                     ArtUris.fromUri(uri) ?: throw IllegalArgumentException("unsupported uri")
-                loadArt(ref, NOTIFICATION_SIZE) ?: noCover() ?: throw IllegalStateException("no artwork")
+                loadArt(ref, NOTIFICATION_SIZE) ?: noCover(uri) ?: throw IllegalStateException("no artwork")
             }
             // A content:// artwork URI is one of Seion's covers: a track's (a version fragment may re-version it) or
-            // the fixed no-cover tile. Anything else stays unsupported.
+            // one of the fixed no-cover paths (the ambient square for session items, the glyph tile otherwise).
+            // Anything else stays unsupported.
             uri.scheme == ContentResolver.SCHEME_CONTENT ->
                 trackRef(uri)?.let { loadArt(it, NOTIFICATION_SIZE) }
-                    ?: noCover() ?: throw IllegalStateException("no artwork")
+                    ?: noCover(uri) ?: throw IllegalStateException("no artwork")
             else -> throw IllegalArgumentException("unsupported uri")
         }
     }

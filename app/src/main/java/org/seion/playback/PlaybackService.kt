@@ -219,16 +219,24 @@ object SeionCommands {
 class PlaybackService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaLibrarySession
-    private val bitmapLoader by lazy { SeionBitmapLoader(container.art, ::trackRef) { NoCoverArt.bitmap(this, 512) } }
+    private val bitmapLoader by lazy {
+        SeionBitmapLoader(container.art, ::trackRef) { uri ->
+            if (BrowseArtProvider.isAmbient(uri)) NoCoverArt.ambient(this, 512) else NoCoverArt.bitmap(this, 512)
+        }
+    }
 
     /**
      * A session item's `content://` cover back to the reference the panel's resolver loads it with (a browse-art track
-     * URI; the fixed no-cover path has no track and draws the tile). The artwork URI a car reads is not one Seion's own
-     * loader parses, so the hop runs here, over the same index the provider serves from.
+     * URI; the fixed no-cover paths have no track and draw their tile). The artwork URI a car reads is not one Seion's
+     * own loader parses, so the hop runs here, over the same index the provider serves from.
      */
     private suspend fun trackRef(uri: Uri): ArtRef? = BrowseArtProvider.trackId(uri)?.let { id ->
         container.db.tracks().byId(id)?.let { t -> ArtRef(t.path, t.folder, t.albumArtist ?: t.artist, t.album) }
     }
+
+    /** The cover URI of [item]'s track, when the library knows the file: what an ambient-path item upgrades to. */
+    private suspend fun trackUriFor(item: MediaItem): Uri? =
+        withContext(Dispatchers.IO) { container.db.tracks().idForPath(item.mediaId) }?.let(BrowseArtProvider::uri)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val gapless = AtomicBoolean(true)
     private val container get() = (application as SeionApp).container
@@ -327,12 +335,13 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
         // A cover found online for a queued track: swap in the same item with a re-versioned artwork URI, so the panel, the
-        // lock screen and Bluetooth reload it (a metadata-only replace never interrupts playback).
+        // lock screen and Bluetooth reload it (a metadata-only replace never interrupts playback). An item on the fixed
+        // ambient path upgrades to its track's cover URI instead: the re-versioned URI is what makes the cover load.
         scope.launch {
             container.art.onlineHits.collect { key ->
                 artworkVersion++
                 for (i in 0 until player.mediaItemCount) {
-                    val refreshed = ArtworkRefresh.refreshed(player.getMediaItemAt(i), key, artworkVersion) ?: continue
+                    val refreshed = ArtworkRefresh.refreshed(player.getMediaItemAt(i), key, artworkVersion, ::trackUriFor) ?: continue
                     player.replaceMediaItem(i, refreshed)
                 }
             }
@@ -342,7 +351,8 @@ class PlaybackService : MediaLibraryService() {
             container.chosenCovers.collect { keys ->
                 artworkVersion++
                 for (i in 0 until player.mediaItemCount) {
-                    val refreshed = ArtworkRefresh.refreshedForChosen(player.getMediaItemAt(i), keys, artworkVersion) ?: continue
+                    val refreshed =
+                        ArtworkRefresh.refreshedForChosen(player.getMediaItemAt(i), keys, artworkVersion, ::trackUriFor) ?: continue
                     player.replaceMediaItem(i, refreshed)
                 }
             }
@@ -970,11 +980,16 @@ class PlaybackService : MediaLibraryService() {
 
     /** The resumption card's item: the queue item's names, an opaque id and a cover SystemUI can read. */
     private suspend fun resumptionCardItem(item: MediaItem, index: Int): MediaItem {
-        val trackId = withContext(Dispatchers.IO) { container.db.tracks().idForPath(item.mediaId) }
+        val track = withContext(Dispatchers.IO) { container.db.tracks().byPaths(listOf(item.mediaId)).firstOrNull() }
         val meta =
             item.mediaMetadata
                 .buildUpon()
-                .setArtworkUri(trackId?.let(BrowseArtProvider::uri))
+                // The session's rule: a track with art of its own the car-readable cover URI resolves; everything
+                // without one the ambient square (the card's item is session art, not a browse row).
+                .setArtworkUri(
+                    track?.takeIf { it.hasEmbeddedArt }?.let { BrowseArtProvider.uri(it.id) }
+                        ?: BrowseArtProvider.noCoverAmbient()
+                )
                 .setExtras(null)
                 .build()
         return MediaItem
@@ -987,7 +1002,13 @@ class PlaybackService : MediaLibraryService() {
     // --- Browse tree ---
 
     private val browse by lazy {
-        BrowseTree(LibraryBrowseSource(container, ::queueSnapshot), browseStrings, BrowseArtProvider::uri, BrowseArtProvider.noCover())
+        BrowseTree(
+            LibraryBrowseSource(container, ::queueSnapshot),
+            browseStrings,
+            BrowseArtProvider::uri,
+            BrowseArtProvider.noCover(),
+            BrowseArtProvider.noCoverAmbient()
+        )
     }
 
     private val browseStrings =

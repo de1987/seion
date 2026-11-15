@@ -28,9 +28,12 @@ import org.seion.ui.components.NoCoverArt
  * ([grantTo]). Local art only (the file, the folder image, a cover found online earlier in this process); browsing never
  * starts an online lookup. A song without art gets the "no cover" tile, as on the media panel.
  *
- * The fixed path `n/0` ([noCover]) serves the tile itself: items without a library row (an unindexed file, an artist,
- * a section) carry it as their artwork URI, so a browser always resolves a cover instead of falling back to its own
- * colourful placeholder. Any `n/…` path serves the same bitmap.
+ * The fixed paths serve the tile itself, so items without a cover always resolve one instead of leaving a browser its
+ * own colourful placeholder. `n/0` ([noCover]) is the tile with its mark — what the browse tree shows. `n/ambient`
+ * ([noCoverAmbient], any `n/ambient…` path) is the ambient variant without the mark ([NoCoverArt.ambient]): a car
+ * blurs the session artwork into its now-playing background, and the mark's dense noteheads survive that blur as
+ * bright spots, so session items without a cover carry the ambient square instead (MediaItems). Any other `n/…` path
+ * serves the glyph tile too.
  */
 class BrowseArtProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
@@ -43,10 +46,10 @@ class BrowseArtProvider : ContentProvider() {
         val bitmap =
             when (val id = trackId(uri)) {
                 null ->
-                    if (isNoCover(uri)) {
-                        NoCoverArt.bitmap(context, NO_COVER_PX)
-                    } else {
-                        throw FileNotFoundException("no such cover")
+                    when {
+                        isAmbient(uri) -> NoCoverArt.ambient(context, NO_COVER_PX)
+                        isNoCover(uri) -> NoCoverArt.bitmap(context, NO_COVER_PX)
+                        else -> throw FileNotFoundException("no such cover")
                     }
                 else -> runBlocking { load(context, id) }
             }
@@ -100,6 +103,13 @@ class BrowseArtProvider : ContentProvider() {
         /** The fixed "no cover" cover: the tile at 512 px, the same bitmap for every item without a library row. */
         fun noCover(): Uri = Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("n").appendPath("0").build()
 
+        /**
+         * The fixed session no-cover square: the ambient variant ([NoCoverArt.ambient]) at 512 px — session items
+         * without a cover carry it, so the car's blurred now-playing background stays a calm band instead of the
+         * glyph tile's spots. Not what the browse tree shows: rows keep [noCover].
+         */
+        fun noCoverAmbient(): Uri = Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("n").appendPath("ambient").build()
+
         /** `t/<id>` -> id. */
         fun trackId(uri: Uri): Long? {
             if (uri.authority != AUTHORITY) return null
@@ -107,8 +117,12 @@ class BrowseArtProvider : ContentProvider() {
             return if (seg.size == 2 && seg[0] == "t") seg[1].toLongOrNull() else null
         }
 
-        /** Any `n/…` path: the fixed no-cover tile (never a track: [trackId] is null there). */
+        /** Any `n/…` path: a fixed no-cover bitmap (never a track: [trackId] is null there). */
         fun isNoCover(uri: Uri): Boolean = uri.authority == AUTHORITY && uri.pathSegments.firstOrNull() == "n"
+
+        /** Any `n/ambient…` path: the ambient variant of the fixed tile, what session items without a cover carry. */
+        fun isAmbient(uri: Uri): Boolean =
+            uri.authority == AUTHORITY && uri.pathSegments.firstOrNull() == "n" && uri.pathSegments.getOrNull(1) == "ambient"
 
         /** A cover this authority serves (a track's or the fixed tile): what a granted browser may read. */
         fun isBrowseArt(uri: Uri?): Boolean = uri != null && uri.authority == AUTHORITY && (trackId(uri) != null || isNoCover(uri))

@@ -21,7 +21,8 @@ object MediaItems {
         album = t.albumTitle,
         artRef = ArtRef(t.path, t.folder, t.albumArtist ?: t.artist, t.album),
         durationMs = t.durationMs,
-        trackId = t.id
+        trackId = t.id,
+        hasEmbeddedArt = t.hasEmbeddedArt
     )
 
     /** A file the library does not know (yet): the file name is the title. */
@@ -54,7 +55,8 @@ object MediaItems {
         album: String?,
         artRef: ArtRef,
         durationMs: Long,
-        trackId: Long?
+        trackId: Long?,
+        hasEmbeddedArt: Boolean = false
     ): MediaItem {
         val meta =
             MediaMetadata
@@ -63,7 +65,12 @@ object MediaItems {
                 .setArtist(artist)
                 .setAlbumTitle(album)
                 .setAlbumArtist(artRef.artist)
-                .setArtworkUri(trackId?.let(BrowseArtProvider::uri) ?: BrowseArtProvider.noCover())
+                // A track whose own art the car-readable cover URI resolves keeps it; anything without art of its
+                // own carries the ambient square, so the car's blurred now-playing background stays a calm band
+                // (the browse rows keep the glyph tile through BrowseTree instead).
+                .setArtworkUri(
+                    if (trackId != null && hasEmbeddedArt) BrowseArtProvider.uri(trackId) else BrowseArtProvider.noCoverAmbient()
+                )
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
