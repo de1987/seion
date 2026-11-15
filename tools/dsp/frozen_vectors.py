@@ -313,8 +313,68 @@ def crystalx():
     dump("frozen-crystalx.json", {"fs": fs, "freqs": freqs, "stagesDb": stages})
 
 
+# ------------------------------------------------------------------ 5. Equalizer
+def peaking(fs, f0, gain_db, q):
+    """RBJ Audio EQ Cookbook peaking biquad, (b0, b1, b2, a1, a2) normalised by a0."""
+    A = 10 ** (gain_db / 40)
+    w0 = 2 * np.pi * f0 / fs
+    alpha = np.sin(w0) / (2 * q)
+    a0 = 1 + alpha / A
+    return np.array([1 + alpha * A, -2 * np.cos(w0), 1 - alpha * A, -2 * np.cos(w0), 1 - alpha / A]) / a0
+
+
+def eq():
+    """The equalizer's frozen numbers: settled biquad coefficients for a few curves and rates (the Kotlin stage
+    computes A with its deterministic FastMath, so the comparison tolerance is 1e-6), the summed response of two
+    adjacent +10 dB bands (the documented overlap: more than +10 dB between the centres), and the bilinear width
+    squeeze of the 16 kHz band at 44.1/48 kHz against the ideal octave."""
+    hz = [31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
+    q = np.sqrt(2.0)
+    airy = [0, 0, 0, 0, 0, 0.5, 1, 2, 3, 4]
+    voice = [-1, -1, -0.5, 0, 1, 2, 2.5, 1.5, 0.5, 0]
+    cases = []
+    for fs in (44100, 48000, 192000):
+        for gains in ([6 if b == 0 else 0 for b in range(10)], [6 if b == 9 else 0 for b in range(10)],
+                      [-6 if b == 5 else 0 for b in range(10)], airy, voice):
+            cases.append({"fs": fs, "gains": gains,
+                          "coeffs": [[float(v) for v in peaking(fs, hz[b], gains[b], q)] for b in range(10)]})
+
+    def cascade_db(fs, gains, f):
+        h = 1.0
+        for b in range(10):
+            c = peaking(fs, hz[b], gains[b], q)
+            h *= freqz(c[:3], np.r_[1.0, c[3:]], worN=[2 * np.pi * f / fs])[1][0]
+        return float(20 * np.log10(abs(h)))
+
+    mid = np.sqrt(1000.0 * 2000.0)
+    both10 = [10 if b in (5, 6) else 0 for b in range(10)]
+    bandwidth = {}
+    for fs in (44100, 48000):
+        c = peaking(fs, 16000.0, 10, q)
+        f = np.linspace(1, fs / 2 - 1, 200000)
+        h = np.abs(freqz(c[:3], np.r_[1.0, c[3:]], worN=2 * np.pi * f / fs)[1])
+        db = 20 * np.log10(h)
+        over = db > 10.0 - 3.0 # the peak is exactly +10 dB; its -3 dB points sit at +7 dB
+        lo = f[int(np.argmax(over))]
+        hi = f[len(f) - 1 - int(np.argmax(over[::-1]))]
+        bandwidth[str(fs)] = {"lo": float(lo), "hi": float(hi),
+                              "ratio": float(hi / lo), "idealOctaves": 2 ** (1 / 2)}
+    dump("frozen-eq.json", {
+        "hz": hz,
+        "q": float(q),
+        "coeffs": cases,
+        "adjacentOverlap": {"fs": 48000, "hz": float(mid), "gains": both10, "db": cascade_db(48000, both10, mid)},
+        "bandwidth16000": bandwidth,
+        "note": "coeffs are the settled biquads (b0, b1, b2, a1, a2) per band; overlap is the summed response of "
+                "the 1 kHz and 2 kHz bands, both +10 dB, at their geometric mean; bandwidth is the -3 dB span of "
+                "the 16 kHz band at +10 dB (the ideal octave would be a ratio of 1.414)",
+    })
+
+
 if __name__ == "__main__":
-    bwe_frames()
-    detector()
-    limiter()
-    crystalx()
+    import sys
+
+    wanted = sys.argv[1:]
+    for name, fn in (("bwe", bwe_frames), ("detector", detector), ("limiter", limiter), ("crystalx", crystalx), ("eq", eq)):
+        if not wanted or name in wanted:
+            fn()

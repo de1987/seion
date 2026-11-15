@@ -268,6 +268,8 @@ class SeionAudioSink(
             status.codec = engine.renovaPureCodec
             status.replayGainTarget = engine.replayGainTarget
             status.replayGainLimiter = engine.replayGainLimiter
+            status.eqActive = engine.eqEngaged
+            status.eqMaxBandDb = engine.eqMaxBandDb
             if (kept > 0) {
                 emit(kept)
                 if (!super.handleBuffer(out, outPts, 1)) return false

@@ -7,14 +7,15 @@ enum class Voicing { HEADPHONES, SPEAKER, LINE }
 
 /**
  * One immutable snapshot of what the user and the route asked for. [replayGain] and [preampDb]: the ReplayGain
- * stage, OFF by default.
+ * stage, OFF by default. [eq]: the equalizer curve (null = the switch is off, also the default).
  */
 data class DspParams(
     val crystalX: Boolean = false,
     val renovaPure: Boolean = false,
     val voicing: Voicing = Voicing.HEADPHONES,
     val replayGain: ReplayGainMode = ReplayGainMode.OFF,
-    val preampDb: Float = 0f
+    val preampDb: Float = 0f,
+    val eq: EqParams? = null
 )
 
 /**

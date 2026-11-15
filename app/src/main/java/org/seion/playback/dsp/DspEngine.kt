@@ -7,8 +7,10 @@ package org.seion.playback.dsp
  * configuration (2 channels, 192 kHz); [configure] only resets state.
  *
  * Signal flow per block of ≤ [BLOCK] frames:
- * `y1 = D1(x) + gP·gen` (RenovaPure adds only its generated band, aligned with D1), `m = (1 − gC)·y1 + gC·cx(y1)`
- * (CrystalX+, equal-gain and linear), `out = D2(m)·(1 − gL·(1 − g))` (the shared limiter's gain g).
+ * `y1 = D1(x) + gP·gen` (RenovaPure adds only its generated band, aligned with D1), `y1 ← eq(y1)` (the ten-band
+ * equalizer, in place, skipped while flat — it shapes the restored highs too and feeds CrystalX+), `m =
+ * (1 − gC)·y1 + gC·cx(y1)` (CrystalX+, equal-gain and linear), `out = D2(m)·(1 − gL·(1 − g))` (the shared limiter's
+ * gain g).
  * While idle (both features OFF, gL = 0) [process] is a pure copy through D1 and D2, so the output is the float
  * input delayed by [latency], bit for bit, and no wet stage runs. Zero amounts are skipped, not multiplied,
  * so a stage at amount 0 can never change a bit (or turn 0 × Inf into NaN).
@@ -108,6 +110,12 @@ class DspEngine(
     val renovaPureCutoff: Double get() = rp.cutoffHz
     val renovaPureCodec: CodecClass get() = rp.codecClass
 
+    /** The equalizer stage's state, for the dump: running, and the largest current band gain (dB). */
+    val eqEngaged: Boolean get() = eq.engaged
+    val eqMaxBandDb: Float get() = eq.maxBandDb.toFloat()
+
+    private val eq = Equalizer()
+
     fun configure(fs: Int, ch: Int) {
         check(ch in 1..MAX_CHANNELS && fs in 1..MAX_RATE) { "unsupported stream" }
         sampleRate = fs
@@ -123,6 +131,7 @@ class DspEngine(
         cx.setVoicing(voicing)
         rp.configure(fs, ch)
         limiter.configure(fs, ch)
+        eq.configure(fs, ch)
         flush()
     }
 
@@ -140,6 +149,7 @@ class DspEngine(
         cx.reset()
         rp.flush()
         limiter.reset()
+        eq.flush()
         // When not idle, a 3 ms linear fade-in starts at the first non-zero output sample.
         fadeArmed = active
         fadePos = -1
@@ -161,6 +171,7 @@ class DspEngine(
         rgLimiter = false
         rgLimitFrames = 0
         rp.reset()
+        eq.reset()
         flush()
     }
 
@@ -194,6 +205,9 @@ class DspEngine(
             rgPreamp = p.preampDb
             updateReplayGain()
         }
+        eq.setTarget(p.eq?.gains)
+        // Like a ReplayGain rise set before any audio: a boosting curve starts with the limiter fully in.
+        if (!hasAudio && eq.boosts) gl = 1.0
     }
 
     /** A new ReplayGain target: set at once while no audio is in the engine, else ramped from the next frame. */
@@ -225,7 +239,7 @@ class DspEngine(
             // RenovaPure's activity d is a decision about the stream: it is kept (frozen) while idle, so switching RenovaPure
             // back on for an analysed track only needs the 30 ms ramp.
             val wantsActive =
-                cxState.state != Feature.OFF || rpState.state != Feature.OFF || gl > 0.0 || rgGain != 1.0 || rgTarget != 1.0
+                cxState.state != Feature.OFF || rpState.state != Feature.OFF || gl > 0.0 || rgGain != 1.0 || rgTarget != 1.0 || eq.engaged
             if (!wantsActive) {
                 active = false
                 copyBlock(buf, start * channels, n * channels)
@@ -322,7 +336,7 @@ class DspEngine(
         } else if (rgLimitFrames > 0) {
             rgLimitFrames -= minOf(n, rgLimitFrames)
         }
-        val lTarget = if (cxOn || (rpOn && (rp.activityTarget > 0f || activity > 0.0)) || rgLimitFrames > 0) 1.0 else 0.0
+        val lTarget = if (cxOn || (rpOn && (rp.activityTarget > 0f || activity > 0.0)) || rgLimitFrames > 0 || eq.boosts) 1.0 else 0.0
         val lUp = cxState.warmStep()
         val lDown = cxState.rampStep()
         val dStep = 1.0 / (ACTIVITY_S * sampleRate)
@@ -394,6 +408,12 @@ class DspEngine(
                     if (a != 0f) y1[i] += a * gen[i]
                 }
             }
+        }
+        // The equalizer, in place on RenovaPure's output (so it shapes the restored highs too) and before CrystalX+
+        // (so the dynamic voicing sees the user's tonal balance). Its automatic headroom is part of the stage.
+        if (eq.engaged) {
+            eq.limiterReady = !eq.boosts || gl >= 1.0
+            eq.process(y1, n)
         }
         // m = (1 − gC)·y1 + gC·cx(y1).
         System.arraycopy(y1, 0, m, 0, count)

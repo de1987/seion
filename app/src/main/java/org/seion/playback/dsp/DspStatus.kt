@@ -31,6 +31,11 @@ class DspStatus {
 
     @Volatile var replayGainLimiter = false
 
+    /** Equalizer: whether the stage is running and the largest current band gain (dB; ≤ 0 when only cutting). */
+    @Volatile var eqActive = false
+
+    @Volatile var eqMaxBandDb = 0f
+
     /**
      * Debug builds only: the last [TAP_FRAMES] frames of the sink's float output, channel 0, so the
      * dump can check level and spectrum per format. Written by the playback thread into a preallocated ring.
@@ -116,7 +121,14 @@ object DspReport {
                 java.util.Locale.ROOT,
                 20 * kotlin.math.log10(status.replayGainTarget.toDouble().coerceAtLeast(1e-10)),
                 if (status.replayGainLimiter) ", limiter in" else ""
-            )
+            ),
+            "Equalizer: " + (
+                if (status.eqActive) {
+                    "on, max band %+.1f dB".format(java.util.Locale.ROOT, status.eqMaxBandDb)
+                } else {
+                    "off"
+                }
+                )
         ) +
             (
                 if (status.tapEnabled) {
@@ -144,7 +156,7 @@ object DspReport {
     } else {
         listOf(
             "switches: CrystalX+ ${onOff(p.crystalX)}, Seion RenovaPure ${onOff(p.renovaPure)}; voicing ${p.voicing}; " +
-                "ReplayGain ${p.replayGain}, pre-amp ${p.preampDb.toInt()} dB"
+                "ReplayGain ${p.replayGain}, pre-amp ${p.preampDb.toInt()} dB; Equalizer ${onOff(p.eq != null)}"
         )
     }
 
