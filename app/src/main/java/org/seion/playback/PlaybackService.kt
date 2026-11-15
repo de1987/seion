@@ -238,7 +238,8 @@ class PlaybackService : MediaLibraryService() {
                 crystalX = initial.crystalX,
                 renovaPure = initial.renovaPure,
                 replayGain = initial.replayGainMode,
-                preampDb = initial.replayGainPreampDb.toFloat()
+                preampDb = initial.replayGainPreampDb.toFloat(),
+                eq = initial.eqCurve
             )
         }
         player =
@@ -301,11 +302,17 @@ class PlaybackService : MediaLibraryService() {
         }
         scope.launch {
             container.settings.settings
-                .map { SoundSwitches(it.crystalX, it.renovaPure, it.replayGainMode, it.replayGainPreampDb.toFloat()) }
+                .map { SoundSwitches(it.crystalX, it.renovaPure, it.replayGainMode, it.replayGainPreampDb.toFloat(), it.eqCurve) }
                 .distinctUntilChanged()
                 .collect { sw ->
                     container.dsp.control.update {
-                        it.copy(crystalX = sw.crystalX, renovaPure = sw.renovaPure, replayGain = sw.replayGain, preampDb = sw.preampDb)
+                        it.copy(
+                            crystalX = sw.crystalX,
+                            renovaPure = sw.renovaPure,
+                            replayGain = sw.replayGain,
+                            preampDb = sw.preampDb,
+                            eq = sw.eq
+                        )
                     }
                 }
         }
@@ -1136,7 +1143,8 @@ private data class SoundSwitches(
     val crystalX: Boolean,
     val renovaPure: Boolean,
     val replayGain: org.seion.playback.dsp.ReplayGainMode,
-    val preampDb: Float
+    val preampDb: Float,
+    val eq: org.seion.playback.dsp.EqParams?
 )
 
 /** The extractors the player reads files with: the gapless setting, and the real duration of a file cut short. */

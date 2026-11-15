@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -119,5 +120,77 @@ class AlbumSortSettingTest {
         assertEquals(org.seion.playback.dsp.ReplayGainMode.TRACK, s.replayGainMode)
         assertEquals(6, s.replayGainPreampDb)
         assertEquals(org.seion.playback.dsp.ReplayGainMode.ALBUM, s.copy(replayGainAlbum = true).replayGainMode)
+    }
+}
+
+/** The equalizer: off by default; the switch, the preset and both custom slots persist under their own keys. */
+class EqSettingsTest {
+    private val flat = FloatArray(org.seion.playback.dsp.EqBands.COUNT)
+
+    @Test fun `the equalizer is off by default and the preset is Off`() {
+        val d = SeionSettings.from(emptyPreferences())
+        assertFalse(d.eqEnabled)
+        assertEquals(org.seion.playback.dsp.EqPreset.OFF, d.eqPreset)
+        assertNull(d.eqCurve)
+        assertEquals(SeionSettings(), SeionSettings.from(emptyPreferences()))
+    }
+
+    @Test fun `the switch, the preset and the custom slots are read back`() {
+        val s =
+            SeionSettings.from(
+                mutablePreferencesOf(
+                    SeionSettings.Keys.EQ to true,
+                    SeionSettings.Keys.EQ_PRESET to "AIRY",
+                    SeionSettings.Keys.EQ_CUSTOM1 to "0.5,-1,,2,3.5,4,4,4,4,4",
+                    SeionSettings.Keys.EQ_CUSTOM2 to "11,9,9,9,9,9,9,9,9,9,9,9"
+                )
+            )
+        assertEquals(org.seion.playback.dsp.EqPreset.AIRY, s.eqPreset)
+        assertEquals(org.seion.playback.dsp.EqParams(org.seion.playback.dsp.EqPreset.AIRY.builtinGains!!), s.eqCurve)
+        val c1 = s.eqCustomCurve(org.seion.playback.dsp.EqPreset.CUSTOM1)
+        assertEquals(0.5f, c1[0], 0f)
+        assertEquals(-1f, c1[1], 0f)
+        assertEquals(0f, c1[2], 0f) // an unparsable part reads as 0
+        assertEquals(4f, c1[9], 0f)
+        // The slot is clamped to ±10 and to ten bands: editing a slot can never produce an out-of-range curve.
+        val c2 = s.eqCustomCurve(org.seion.playback.dsp.EqPreset.CUSTOM2)
+        assertEquals(10f, c2[0], 0f) // 11 clamps to the range
+        assertTrue(c2.drop(1).all { it == 9f })
+        assertEquals(10, c2.size)
+    }
+
+    @Test fun `the switch off, or the preset Off, means no curve for the engine`() {
+        val on = SeionSettings.from(mutablePreferencesOf(SeionSettings.Keys.EQ to true, SeionSettings.Keys.EQ_PRESET to "VOICE"))
+        assertNotNull(on.eqCurve)
+        assertNull(on.copy(eqEnabled = false).eqCurve)
+        assertNull(on.copy(eqPreset = org.seion.playback.dsp.EqPreset.OFF).eqCurve)
+    }
+
+    @Test fun `a custom slot's curve is the preset's curve while it is selected`() {
+        val s =
+            SeionSettings.from(
+                mutablePreferencesOf(
+                    SeionSettings.Keys.EQ to true,
+                    SeionSettings.Keys.EQ_PRESET to "CUSTOM2",
+                    SeionSettings.Keys.EQ_CUSTOM2 to "-0.5,-0.5,1,1,1,1,1,1,1,1"
+                )
+            )
+        assertEquals(org.seion.playback.dsp.EqParams(floatArrayOf(-0.5f, -0.5f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f)), s.eqCurve)
+        // A never-edited slot is flat, and the engine treats that as no processing.
+        assertTrue(SeionSettings.parseEqCustom(null).contentEquals(flat))
+        assertEquals("0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0", SeionSettings.formatEqCustom(flat))
+    }
+
+    @Test fun `unknown stored values fall back to defaults`() {
+        val s = SeionSettings.from(mutablePreferencesOf(SeionSettings.Keys.EQ_PRESET to "NEON"))
+        assertEquals(org.seion.playback.dsp.EqPreset.OFF, s.eqPreset)
+    }
+
+    @Test fun `the equalizer keys are stable`() {
+        // DataStore keys compare by name: changing one would silently reset every user's setting.
+        assertEquals("sound_eq", SeionSettings.Keys.EQ.name)
+        assertEquals("sound_eq_preset", SeionSettings.Keys.EQ_PRESET.name)
+        assertEquals("sound_eq_custom1", SeionSettings.Keys.EQ_CUSTOM1.name)
+        assertEquals("sound_eq_custom2", SeionSettings.Keys.EQ_CUSTOM2.name)
     }
 }

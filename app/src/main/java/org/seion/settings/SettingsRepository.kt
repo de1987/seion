@@ -56,6 +56,26 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    suspend fun setEqEnabled(value: Boolean) = store.edit { it[SeionSettings.Keys.EQ] = value }
+
+    suspend fun setEqPreset(preset: org.seion.playback.dsp.EqPreset) = store.edit {
+        it[SeionSettings.Keys.EQ_PRESET] = preset.name
+    }
+
+    /** Saves a custom slot's curve in place (ten dB values, one decimal each; flat reads back as flat). */
+    suspend fun setEqCustom(slot: org.seion.playback.dsp.EqPreset, gains: FloatArray) = store.edit {
+        val key = if (slot == org.seion.playback.dsp.EqPreset.CUSTOM2) SeionSettings.Keys.EQ_CUSTOM2 else SeionSettings.Keys.EQ_CUSTOM1
+        it[key] = SeionSettings.formatEqCustom(gains)
+    }
+
+    /** The Equalizer section's Reset: switch off, preset Off, both custom slots back to flat. */
+    suspend fun resetEq() = store.edit {
+        it[SeionSettings.Keys.EQ] = false
+        it[SeionSettings.Keys.EQ_PRESET] = org.seion.playback.dsp.EqPreset.OFF.name
+        it.remove(SeionSettings.Keys.EQ_CUSTOM1)
+        it.remove(SeionSettings.Keys.EQ_CUSTOM2)
+    }
+
     suspend fun setShuffle(value: Boolean) = store.edit { it[SeionSettings.Keys.SHUFFLE] = value }
 
     suspend fun markNotificationsAsked() = store.edit { it[SeionSettings.Keys.NOTIFICATIONS_ASKED] = true }
