@@ -99,6 +99,10 @@ screen, then Sound). Each has a switch and an information button that explains h
 
 ### Loudness, equalizer and gapless playback
 
+<p align="center">
+  <img src="media/equalizer.png" width="260" alt="The Equalizer section of the Sound screen: the switch on, the Custom 1 preset, and the ten band sliders from 31 Hz to 16 kHz shaped into a gentle smile curve, with the readout showing 16 k at +4.0 dB">
+</p>
+
 - **ReplayGain** (off by default) plays songs at the same loudness from the ReplayGain values in their tags, by album
   or by track, with a pre-amp of −6 to +6 dB. A raised song is kept below clipping by the same limiter.
 - **Equalizer** (off by default) shapes the tone with ten bands from 31 Hz to 16 kHz, ±10 dB in 0.5 dB steps, with
