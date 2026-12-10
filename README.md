@@ -141,8 +141,8 @@ screen, then Sound). Each has a switch and an information button that explains h
 - Seion pauses when headphones disconnect and gives way to calls and other apps.
 - A **sleep timer** (15 to 90 minutes, or the end of the current song) fades the music out, then pauses.
 - **Android Auto**, cars with a built-in media center and car stereos can browse the queue, albums, artists,
-  playlists and songs, with covers, search and voice requests. Songs without a cover show a calm placeholder instead
-  of a blank square.
+  playlists, songs and genres, with covers, search and voice requests. Songs without a cover show a calm placeholder
+  instead of a blank square.
 
 ## Privacy
 

@@ -102,6 +102,20 @@ class BrowseTreeTest {
                 else -> emptyList()
             }
 
+            override suspend fun genres() = listOf(
+                NameCount("Ambient", 5, 1),
+                NameCount("Big Band", 700, 1),
+                NameCount(null, 1, 1),
+                NameCount("R&B / Soul | Live", 0, 0)
+            )
+
+            override suspend fun genreTracks(name: String?) = when (name) {
+                "Ambient" -> harbour
+                "Big Band" -> songs
+                null -> untagged
+                else -> emptyList()
+            }
+
             override suspend fun playlists() = listOf(PlaylistSummary(7, "Road trip", 0, 0, 4, 4_000))
 
             override suspend fun playlistItems(id: Long) = if (id == 7L) playlist7 else null
@@ -129,6 +143,8 @@ class BrowseTreeTest {
             override fun title(node: BrowseIds.Node) = node.toString()
 
             override fun unknownArtist() = "Unknown artist"
+
+            override fun unknownGenre() = "Unknown genre"
 
             override fun songs(count: Int) = "$count songs"
         }
@@ -186,6 +202,10 @@ class BrowseTreeTest {
             BrowseIds.Node.Artist("AC/DC | Live + 1 ~ ação"),
             BrowseIds.Node.Artist("~"),
             BrowseIds.Node.Artist(null),
+            BrowseIds.Node.Genres,
+            BrowseIds.Node.Genre("R&B / Soul | Live + 1 ~ ação"),
+            BrowseIds.Node.Genre("~"),
+            BrowseIds.Node.Genre(null),
             BrowseIds.Node.Playlist(7),
             BrowseIds.Node.Search("so what / 100%")
         )
@@ -205,8 +225,13 @@ class BrowseTreeTest {
         assertFalse(BrowseIds.isBrowseId(""))
     }
 
-    @Test fun `the root lists the queue, albums, artists, playlists and songs, and a car with 4 tabs drops the queue`() {
-        assertEquals(listOf("recent", "albums", "artists", "playlists", "songs"), ids(tree.root()))
+    @Test fun `the root lists the queue, albums, artists, playlists, songs and genres, and a car with 4 tabs drops the queue`() {
+        assertEquals(listOf("recent", "albums", "artists", "playlists", "songs", "genres"), ids(tree.root()))
+        assertEquals(
+            "a car with 5 tabs drops genres and keeps the other five",
+            listOf("recent", "albums", "artists", "playlists", "songs"),
+            ids(tree.root(childrenLimit = 5))
+        )
         assertEquals(listOf("albums", "artists", "playlists", "songs"), ids(tree.root(childrenLimit = 4)))
         assertEquals(listOf("albums", "artists", "playlists"), ids(tree.root(childrenLimit = 3)))
         assertEquals(ids(tree.root(4)), ids(runBlocking { tree.children("root", 0, 10, childrenLimit = 4) }))
@@ -227,6 +252,7 @@ class BrowseTreeTest {
         assertNull("artists have no artwork: plain list", extras["artists"])
         assertNull(extras["songs"])
         assertNull(extras["recent"])
+        assertNull("genres have no artwork: plain list", extras["genres"])
         assertNull("the root item itself carries no hint", tree.rootItem().mediaMetadata.extras)
         // Sections and search results carry no extras (the default list).
         val sections = children("songs", page = 0, size = Int.MAX_VALUE)!!
@@ -274,6 +300,64 @@ class BrowseTreeTest {
         // Artists have no artwork in the library: every row carries the fixed no-cover tile, so a car shows it
         // instead of its own colourful placeholder (null art).
         assertTrue(artists.all { it.mediaMetadata.artworkUri.toString() == "content://org.seion.browseart/n/0" })
+    }
+
+    @Test fun `genres list like artists, with the unknown genre and names with separators, and no extras`() {
+        val genres = children("genres")!!
+        assertEquals(
+            listOf("Ambient", "Big Band", "Unknown genre", "R&B / Soul | Live"),
+            genres.map { it.mediaMetadata.title.toString() }
+        )
+        assertEquals(listOf("5 songs", "700 songs", "1 songs", "0 songs"), genres.map { it.mediaMetadata.subtitle.toString() })
+        assertEquals("genre/~", genres[2].mediaId)
+        assertEquals(BrowseIds.Node.Genre(null), BrowseIds.parseNode("genre/~"))
+        assertEquals(BrowseIds.Node.Genre("R&B / Soul | Live"), BrowseIds.parseNode(genres[3].mediaId))
+        assertFalse("an encoded name holds no slash after the prefix", genres[3].mediaId.removePrefix("genre/").contains('/'))
+        assertTrue(genres.all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
+        assertTrue("list style: no content-style hint", genres.all { it.mediaMetadata.extras == null })
+        assertTrue(genres.all { it.mediaMetadata.artworkUri.toString() == "content://org.seion.browseart/n/0" })
+        assertNoPaths(genres)
+        assertNull("the genres tab is a list of lists, not songs", BrowseIds.parseSong("genres|3"))
+        assertNull("a list of lists plays nothing", runBlocking { tree.play("genres") })
+        assertEquals("Unknown genre", runBlocking { tree.item("genre/~") }!!.mediaMetadata.title)
+        assertEquals("genres", runBlocking { tree.item("genres") }!!.mediaId)
+        assertNull("a genre the library doesn't have", runBlocking { tree.item("genre/Polka") })
+    }
+
+    @Test fun `a genre lists its songs and plays the genre from the tapped one`() {
+        val songs = children("genre/Ambient")!!
+        assertEquals(harbour.map { "genre/Ambient|${it.id}" }, ids(songs))
+        assertTrue(songs.all { it.mediaMetadata.isPlayable == true && it.mediaMetadata.isBrowsable == false })
+        assertEquals("content://org.seion.browseart/t/1", songs[0].mediaMetadata.artworkUri.toString())
+        assertNoPaths(songs)
+        assertEquals(listOf("genre/~|20"), ids(children("genre/~")))
+        assertEquals(BrowseIds.Song(BrowseIds.Node.Genre("Ambient"), "3"), BrowseIds.parseSong(songs[2].mediaId))
+        assertEquals(BrowseIds.Song(BrowseIds.Node.Genre(null), "20"), BrowseIds.parseSong("genre/~|20"))
+        val odd = BrowseIds.song(BrowseIds.Node.Genre("A|B/C"), "12")
+        assertEquals(BrowseIds.Song(BrowseIds.Node.Genre("A|B/C"), "12"), BrowseIds.parseSong(odd))
+        assertEquals("Song 3", runBlocking { tree.item(songs[2].mediaId) }!!.mediaMetadata.title)
+
+        val play = runBlocking { tree.play(songs[2].mediaId) }!!
+        assertEquals(harbour.map { it.path }, play.items.map { it.mediaId })
+        assertEquals(2, play.start)
+        assertFalse(play.sameQueue)
+        assertEquals("a genre played as a whole starts at its first song", 0, runBlocking { tree.play("genre/Ambient") }!!.start)
+        assertEquals(untagged.single().path, runBlocking { tree.single("genre/~|20") }!!.mediaId)
+        assertNull("a song that is not in the genre", runBlocking { tree.play("genre/Ambient|20") })
+        assertTrue(children("genre/Polka")!!.isEmpty())
+    }
+
+    @Test fun `a long genre comes in sections like any long list`() {
+        val sections = children("genre/Big%20Band", page = 0, size = Int.MAX_VALUE)!!
+        assertEquals(listOf("genre/Big%20Band@0", "genre/Big%20Band@1", "genre/Big%20Band@2"), ids(sections))
+        assertTrue(sections.all { it.mediaMetadata.extras == null })
+        val last = children("genre/Big%20Band@2", page = 0, size = Int.MAX_VALUE)!!
+        assertEquals(100, last.size)
+        assertEquals("genre/Big%20Band|700", last.first().mediaId)
+        assertNoPaths(sections + last)
+        val play = runBlocking { tree.play(last[5].mediaId) }!!
+        assertEquals(700, play.items.size)
+        assertEquals(605, play.start)
     }
 
     @Test fun `a playlist lists its available songs, by entry id, and plays them from the tapped one`() {

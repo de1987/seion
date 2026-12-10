@@ -1020,11 +1020,14 @@ class PlaybackService : MediaLibraryService() {
                     BrowseIds.Node.Artists -> R.string.artists
                     BrowseIds.Node.Playlists -> R.string.playlists
                     BrowseIds.Node.Songs -> R.string.songs
+                    BrowseIds.Node.Genres -> R.string.genres
                     else -> R.string.app_name
                 }
             )
 
             override fun unknownArtist(): String = getString(R.string.unknown_artist)
+
+            override fun unknownGenre(): String = getString(R.string.unknown_genre)
 
             override fun songs(count: Int): String = resources.getQuantityString(R.plurals.n_songs, count, count)
         }

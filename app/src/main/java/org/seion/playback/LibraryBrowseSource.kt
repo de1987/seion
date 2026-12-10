@@ -36,6 +36,12 @@ class LibraryBrowseSource(private val container: AppContainer, private val queue
         tracks.artistTracks(name, minMs()).first()
     }
 
+    override suspend fun genres(): List<NameCount> = withContext(Dispatchers.IO) { tracks.genres(minMs()).first() }
+
+    override suspend fun genreTracks(name: String?): List<TrackEntity> = withContext(Dispatchers.IO) {
+        tracks.genreTracks(name, minMs()).first()
+    }
+
     override suspend fun playlists(): List<PlaylistSummary> = withContext(Dispatchers.IO) {
         val sort = container.settings.current().playlistSort
         PlaylistRules.sorted(container.playlists.summaries().first(), sort, { it.name }, { it.updatedAt }, { it.id })

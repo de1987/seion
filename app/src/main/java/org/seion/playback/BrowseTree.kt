@@ -30,9 +30,11 @@ object BrowseIds {
     const val ARTISTS = "artists"
     const val PLAYLISTS = "playlists"
     const val SONGS = "songs"
+    const val GENRES = "genres"
 
     private const val ALBUM = "album/"
     private const val ARTIST = "artist/"
+    private const val GENRE = "genre/"
     private const val PLAYLIST = "playlist/"
     private const val SEARCH = "search/"
     private const val SEP = '|'
@@ -53,11 +55,16 @@ object BrowseIds {
 
         data object Songs : Node
 
+        data object Genres : Node
+
         /** An album, by the id of any of its tracks. */
         data class Album(val trackId: Long) : Node
 
         /** An artist (album artist, else artist, as the Artists tab groups); null = no artist tag. */
         data class Artist(val name: String?) : Node
+
+        /** A genre (the genre tag, as the Genres tab groups); null = no genre tag. */
+        data class Genre(val name: String?) : Node
 
         data class Playlist(val id: Long) : Node
 
@@ -77,9 +84,11 @@ object BrowseIds {
         Node.Artists -> ARTISTS
         Node.Playlists -> PLAYLISTS
         Node.Songs -> SONGS
+        Node.Genres -> GENRES
         is Node.Album -> ALBUM + n.trackId
         // "~" is no encoded name (URL encoding leaves it alone, but an artist named "~" encodes to "%7E" below).
         is Node.Artist -> ARTIST + (n.name?.let(::encode) ?: "~")
+        is Node.Genre -> GENRE + (n.name?.let(::encode) ?: "~")
         is Node.Playlist -> PLAYLIST + n.id
         is Node.Search -> SEARCH + encode(n.query)
     }
@@ -107,8 +116,10 @@ object BrowseIds {
         id == ARTISTS -> Node.Artists
         id == PLAYLISTS -> Node.Playlists
         id == SONGS -> Node.Songs
+        id == GENRES -> Node.Genres
         id.startsWith(ALBUM) -> id.removePrefix(ALBUM).toLongOrNull()?.let { Node.Album(it) }
         id.startsWith(ARTIST) -> id.removePrefix(ARTIST).let { if (it == "~") Node.Artist(null) else decode(it)?.let(Node::Artist) }
+        id.startsWith(GENRE) -> id.removePrefix(GENRE).let { if (it == "~") Node.Genre(null) else decode(it)?.let(Node::Genre) }
         id.startsWith(PLAYLIST) -> id.removePrefix(PLAYLIST).toLongOrNull()?.let { Node.Playlist(it) }
         id.startsWith(SEARCH) -> decode(id.removePrefix(SEARCH))?.let(Node::Search)
         else -> null
@@ -119,7 +130,7 @@ object BrowseIds {
         val at = id.lastIndexOf(SEP)
         if (at <= 0 || at == id.lastIndex) return null
         val list = parseNode(id.substring(0, at)) ?: return null
-        if (list == Node.Root || list == Node.Albums || list == Node.Artists || list == Node.Playlists) return null
+        if (list == Node.Root || list == Node.Albums || list == Node.Artists || list == Node.Playlists || list == Node.Genres) return null
         return Song(list, id.substring(at + 1))
     }
 
@@ -154,6 +165,10 @@ interface BrowseSource {
 
     suspend fun artistTracks(name: String?): List<TrackEntity>
 
+    suspend fun genres(): List<NameCount>
+
+    suspend fun genreTracks(name: String?): List<TrackEntity>
+
     /** In the Playlists screen's order. */
     suspend fun playlists(): List<PlaylistSummary>
 
@@ -182,6 +197,8 @@ interface BrowseStrings {
 
     fun unknownArtist(): String
 
+    fun unknownGenre(): String
+
     fun songs(count: Int): String
 }
 
@@ -190,7 +207,7 @@ data class BrowsePlay(val items: List<MediaItem>, val start: Int, val positionMs
 
 /**
  * The browse tree: root → Play queue (the "recent" content), Albums, Artists,
- * Playlists, Songs (paged; 5,000+ songs). Every item a browser sees is built here, from opaque ids, titles and
+ * Playlists, Songs (paged; 5,000+ songs), Genres. Every item a browser sees is built here, from opaque ids, titles and
  * `content://` covers ([artUri]); never from a file path. [play] turns a browse id back into queue items for the
  * session (the same items the app would queue: shuffle and repeat rules stay the session's).
  */
@@ -251,9 +268,11 @@ class BrowseTree(
         BrowseIds.Node.Songs -> source.allSongs().map { trackItem(BrowseIds.Node.Songs, it) }
         BrowseIds.Node.Albums -> source.albums().map(::albumItem)
         BrowseIds.Node.Artists -> source.artists().map(::artistItem)
+        BrowseIds.Node.Genres -> source.genres().map(::genreItem)
         BrowseIds.Node.Playlists -> source.playlists().map { playlistNodeItem(it) }
         is BrowseIds.Node.Album -> source.albumTracks(node.trackId)?.map { trackItem(node, it) }
         is BrowseIds.Node.Artist -> source.artistTracks(node.name).map { trackItem(node, it) }
+        is BrowseIds.Node.Genre -> source.genreTracks(node.name).map { trackItem(node, it) }
         is BrowseIds.Node.Playlist -> source.playlistItems(node.id)?.filter { it.available }?.let { entryItems(node, it) }
         BrowseIds.Node.Recent -> recentItems()
         is BrowseIds.Node.Search -> searchItems(node.query)
@@ -302,6 +321,7 @@ class BrowseTree(
                     albumItem(BrowseAlbum(node.trackId, t.albumTitle, t.albumArtist ?: t.artist, 0))
                 }
             is BrowseIds.Node.Artist -> source.artists().firstOrNull { it.name.equals(node.name, ignoreCase = true) }?.let(::artistItem)
+            is BrowseIds.Node.Genre -> source.genres().firstOrNull { it.name.equals(node.name, ignoreCase = true) }?.let(::genreItem)
             is BrowseIds.Node.Playlist -> source.playlists().firstOrNull { it.id == node.id }?.let { playlistNodeItem(it) }
             is BrowseIds.Node.Search -> null
             else -> nodeItem(node)
@@ -312,8 +332,8 @@ class BrowseTree(
     suspend fun search(query: String): List<MediaItem> = searchItems(query)
 
     /**
-     * The queue a browse id starts: the song's list from that song (an album, an artist, a playlist's available songs,
-     * all songs, the search results), or the play queue at that song. A voice request ("play …") arrives as an empty id
+     * The queue a browse id starts: the song's list from that song (an album, an artist, a genre, a playlist's available
+     * songs, all songs, the search results), or the play queue at that song. A voice request ("play …") arrives as an empty id
      * with a [searchQuery]: its results, or the play queue when it is empty ("play music"). null = nothing to play.
      */
     suspend fun play(id: String, searchQuery: String? = null): BrowsePlay? {
@@ -327,7 +347,12 @@ class BrowseTree(
         if (song == null) {
             // A node id played as a whole (a car's "play" on a list): its first song.
             return when (val node = BrowseIds.parseNode(id)) {
-                null, BrowseIds.Node.Root, BrowseIds.Node.Albums, BrowseIds.Node.Artists, BrowseIds.Node.Playlists -> null
+                null,
+                BrowseIds.Node.Root,
+                BrowseIds.Node.Albums,
+                BrowseIds.Node.Artists,
+                BrowseIds.Node.Playlists,
+                BrowseIds.Node.Genres -> null
                 BrowseIds.Node.Recent -> resumeQueue(null)
                 is BrowseIds.Node.Playlist -> playlistPlay(node.id, null)
                 else -> tracksOf(node)?.takeIf { it.isNotEmpty() }?.let { BrowsePlay(it.map(MediaItems::fromTrack), 0) }
@@ -368,6 +393,7 @@ class BrowseTree(
                         BrowseIds.Node.Albums -> MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS
                         BrowseIds.Node.Artists -> MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS
                         BrowseIds.Node.Playlists -> MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS
+                        BrowseIds.Node.Genres -> MediaMetadata.MEDIA_TYPE_FOLDER_GENRES
                         else -> MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
                     }
                 )
@@ -403,6 +429,15 @@ class BrowseTree(
         strings.songs(a.trackCount),
         MediaMetadata.MEDIA_TYPE_ARTIST,
         // Artists have no artwork in the library; the fixed tile keeps a browser from its colourful placeholder.
+        noCover
+    )
+
+    private fun genreItem(g: NameCount): MediaItem = browsable(
+        BrowseIds.node(BrowseIds.Node.Genre(g.name)),
+        g.name ?: strings.unknownGenre(),
+        strings.songs(g.trackCount),
+        MediaMetadata.MEDIA_TYPE_GENRE,
+        // Genres have no artwork either: the same fixed tile as artists.
         noCover
     )
 
@@ -498,6 +533,7 @@ class BrowseTree(
     private suspend fun tracksOf(list: BrowseIds.Node): List<TrackEntity>? = when (list) {
         is BrowseIds.Node.Album -> source.albumTracks(list.trackId)
         is BrowseIds.Node.Artist -> source.artistTracks(list.name)
+        is BrowseIds.Node.Genre -> source.genreTracks(list.name)
         BrowseIds.Node.Songs -> source.allSongs()
         is BrowseIds.Node.Search -> source.search(list.query)
         else -> null
@@ -539,25 +575,28 @@ class BrowseTree(
         /** A page size this large means "everything" (the platform protocol without paging asks for Int.MAX_VALUE). */
         const val UNPAGED = Int.MAX_VALUE / 2
 
-        /** The root's order: the queue first, then the library's tabs. */
+        /** The root's order: the queue first, then the library's tabs; Genres last. */
         val ROOT_ORDER = listOf(
             BrowseIds.Node.Recent,
             BrowseIds.Node.Albums,
             BrowseIds.Node.Artists,
             BrowseIds.Node.Playlists,
-            BrowseIds.Node.Songs
+            BrowseIds.Node.Songs,
+            BrowseIds.Node.Genres
         )
 
         /**
          * What a car with fewer tabs keeps: the library's lists first; the play queue goes first (cars show their own
-         * queue), then Songs (every song is under Albums and Artists too).
+         * queue), then Songs (every song is under Albums and Artists too). Genres is dropped before any of them, so a
+         * car that shows five tabs or fewer keeps the same tabs it had before Genres existed.
          */
         val ROOT_PRIORITY = listOf(
             BrowseIds.Node.Albums,
             BrowseIds.Node.Artists,
             BrowseIds.Node.Playlists,
             BrowseIds.Node.Songs,
-            BrowseIds.Node.Recent
+            BrowseIds.Node.Recent,
+            BrowseIds.Node.Genres
         )
 
         private fun <T> List<T>.page(offset: Long, size: Int): List<T> {
