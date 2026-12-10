@@ -102,11 +102,11 @@ screen, then Sound). Each has a switch and an information button that explains h
 - **ReplayGain** (off by default) plays songs at the same loudness from the ReplayGain values in their tags, by album
   or by track, with a pre-amp of −6 to +6 dB. A raised song is kept below clipping by the same limiter.
 - **Equalizer** (off by default) shapes the tone with ten bands from 31 Hz to 16 kHz, ±10 dB in 0.5 dB steps, with
-  named presets and two custom curves you shape yourself. Boosted curves are automatically backed off so the limiter
-  is not driven all the time.
+  five presets (Airy, Lively, Warm, Soft and Voice) and two custom curves you shape yourself. Boosted curves are
+  automatically backed off so the limiter is not driven all the time.
 - **Gapless playback** trims encoder padding, so live albums and DJ mixes flow without a break.
-- **Bit-exact when off.** With both effects and ReplayGain off, the engine is a plain delay line: what leaves it is
-  exactly what came in.
+- **Bit-exact when off.** With both effects, ReplayGain and the equalizer off (or flat), the engine is a plain delay
+  line: what leaves it is exactly what came in.
 
 ## Library and folders
 
@@ -140,8 +140,9 @@ screen, then Sound). Each has a switch and an information button that explains h
   headset or Bluetooth buttons.
 - Seion pauses when headphones disconnect and gives way to calls and other apps.
 - A **sleep timer** (15 to 90 minutes, or the end of the current song) fades the music out, then pauses.
-- **Android Auto** and car stereos can browse the queue, albums, artists, playlists and songs, with covers, search and
-  voice requests.
+- **Android Auto**, cars with a built-in media center and car stereos can browse the queue, albums, artists,
+  playlists and songs, with covers, search and voice requests. Songs without a cover show a calm placeholder instead
+  of a blank square.
 
 ## Privacy
 
@@ -161,7 +162,7 @@ screen, then Sound). Each has a switch and an information button that explains h
   On Android 13 and newer it also asks to show notifications, which the media controls need.
 - Music folders default to internal `Music/` and the root of every memory card; change them in Settings.
 
-**Good to know:** there is no equalizer, and DSD files and cue sheets aren't supported. On some phones the platform
+**Good to know:** DSD files and cue sheets aren't supported. On some phones the platform
 MP3 decoder drops the first few milliseconds of each file, which can leave a very short gap between gapless MP3
 tracks; FLAC, WAV and ALAC are sample-exact.
 
